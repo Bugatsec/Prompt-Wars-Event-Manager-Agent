@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000"><meta name="robots" content="noindex,nofollow">
+<title>Link unavailable — Agent Trio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% include "_top.html" %}
+<main><section class="hero"><p class="eyebrow">SHARE LINK</p>
+<h1>{% if reason == 'private' %}Not <em>public.</em>{% else %}Link <em>not found.</em>{% endif %}</h1>
+<p class="sub">{% if reason == 'private' %}The owner hasn't made this plan public (or has turned public access off). Ask them for a new link.{% else %}This link doesn't exist, was reset, or sharing was stopped.{% endif %}</p>
+<p><a class="back-link" href="/">← Plan your own event</a></p></section></main>
+<footer>AGENT TRIO <span>PLAN · EXECUTE · CHALLENGE</span></footer>
+<script>try{const a=localStorage.getItem('trio:accent');if(a)document.documentElement.style.setProperty('--accent-base',a)}catch(e){}</script>
+</body></html>

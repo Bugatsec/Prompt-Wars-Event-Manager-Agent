@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000"><meta name="robots" content="noindex,nofollow">
+<title>Shared plan — Agent Trio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-mode="{{ mode }}" data-token="{{ token }}">
+{% include "_top.html" %}
+<main>
+<section class="hero share-hero">
+  <p class="eyebrow">SHARED EVENT PLAN</p>
+  <h1 id="shareHeading">{% if mode == 'write' %}Edit &amp; <em>collaborate.</em>{% else %}Shared <em>with you.</em>{% endif %}</h1>
+  <p class="sub">{% if mode == 'write' %}You have <b>write access</b>: edit the brief, regenerate the plan, tick off the checklist.{% else %}<b>Read-only view.</b> You can look through everything and export it, but not change it.{% endif %}</p>
+</section>
+{% if mode == 'write' %}
+<section class="layout share-edit">
+  <div class="panel"><span class="step">EVENT BRIEF</span><h2>Edit the brief</h2><form id="briefEdit" novalidate></form></div>
+  <aside class="agents"><div class="agents-title"><span class="step">SHARING</span><span class="live">● LIVE</span></div><div id="sharePanel"></div></aside>
+</section>
+{% endif %}
+<div id="staleNote" class="status hidden">The brief was edited after this plan was generated, so the plan below may be out of date.</div>
+{% set shared = true %}{% include "_results.html" %}
+</main>
+<footer>AGENT TRIO <span>PLAN · EXECUTE · CHALLENGE</span></footer>
+<script src="/static/common.js"></script>
+<script src="/static/share.js"></script>
+</body></html>

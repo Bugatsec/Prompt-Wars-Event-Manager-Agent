@@ -1,13 +1,17 @@
-import os, json, time, uuid, traceback
+import os, json, time, uuid, traceback, sqlite3, tempfile
+from contextlib import closing
 from collections import deque
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from flask import Flask, render_template, request, jsonify
+from werkzeug.middleware.proxy_fix import ProxyFix
 from dotenv import load_dotenv
 import requests
 
 load_dotenv()
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)   # correct client IP / https behind Render's proxy
+app.config["MAX_CONTENT_LENGTH"] = 600 * 1024
 API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip()
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -353,6 +357,220 @@ def debug_run():
         tr.fail(e)
     tr.finish()
     return jsonify(tr.to_dict())
+
+
+# ---------------------------------------------------------------- sharing (SQLite)
+# On Render, attach a Persistent Disk and set DATA_DIR to its mount path (e.g. /var/data),
+# otherwise the free-tier filesystem is wiped on every deploy/restart and shared links vanish.
+DATA_DIR = os.getenv("DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+try:
+    os.makedirs(DATA_DIR, exist_ok=True)
+    _probe = os.path.join(DATA_DIR, ".w"); open(_probe, "w").close(); os.remove(_probe)
+except OSError:
+    DATA_DIR = os.path.join(tempfile.gettempdir(), "agent_trio_data"); os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, "shares.db")
+REGEN_COOLDOWN = 20          # seconds between plan regenerations of one share
+_create_log = {}             # ip -> [timestamps]  (simple in-memory limiter)
+
+
+def db():
+    c = sqlite3.connect(DB_PATH, timeout=10)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def init_db():
+    with closing(db()) as c:
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("""CREATE TABLE IF NOT EXISTS shares(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            read_token TEXT UNIQUE NOT NULL, write_token TEXT UNIQUE NOT NULL,
+            public INTEGER NOT NULL DEFAULT 0,
+            data TEXT NOT NULL, checks TEXT NOT NULL DEFAULT '{}',
+            created REAL NOT NULL, updated REAL NOT NULL, last_regen REAL NOT NULL DEFAULT 0)""")
+        c.commit()
+
+
+init_db()
+PLAN_KEYS = ("event", "mastermind", "plan", "review", "revised", "budget_total", "local_checks", "model")
+
+
+def event_from_brief(b):
+    """Validate + normalise a brief (same rules as /api/plan). Raises ValueError with a user message."""
+    if not isinstance(b, dict):
+        raise ValueError("Brief must be an object.")
+    if any(not b.get(k) for k in ["event_type", "event_date", "budget", "guests"]):
+        raise ValueError("Please provide event type, date, budget and guest count.")
+    try:
+        ev = {"event_type": str(b["event_type"])[:120], "event_date": str(b["event_date"])[:40],
+              "budget": float(b["budget"]), "guests": int(float(b["guests"])),
+              "location": (str(b.get("location") or "")[:160]) or "Not specified",
+              "notes": str(b.get("notes") or "")[:1200]}
+    except (TypeError, ValueError):
+        raise ValueError("Budget and guest count must be numbers.")
+    if ev["budget"] <= 0 or ev["guests"] <= 0:
+        raise ValueError("Budget and guest count must be greater than zero.")
+    ans = b.get("answers") if isinstance(b.get("answers"), dict) else {}
+    ev["additional_details"] = {str(k)[:50]: str(v)[:300] for k, v in list(ans.items())[:30]}
+    ev["currency"] = "INR"
+    return ev
+
+
+def find_share(token):
+    if not isinstance(token, str) or len(token) > 64:
+        return None, None
+    with closing(db()) as c:
+        row = c.execute("SELECT * FROM shares WHERE write_token=? OR read_token=?", (token, token)).fetchone()
+    if not row:
+        return None, None
+    return row, ("write" if row["write_token"] == token else "read")
+
+
+def share_json(row, mode):
+    out = {"mode": mode, "data": json.loads(row["data"]), "checks": json.loads(row["checks"]),
+           "public": bool(row["public"]), "updated": row["updated"]}
+    if mode == "write":
+        out.update(read_token=row["read_token"], write_token=row["write_token"], cooldown=REGEN_COOLDOWN)
+    return out
+
+
+def _need_write(token):
+    row, mode = find_share(token)
+    if not row:
+        return None, (jsonify(error="Share link not found."), 404)
+    if mode != "write":
+        return None, (jsonify(error="This link is read-only."), 403)
+    return row, None
+
+
+def _update(row_id, **cols):
+    cols["updated"] = time.time()
+    sets = ", ".join(f"{k}=?" for k in cols)
+    with closing(db()) as c:
+        c.execute(f"UPDATE shares SET {sets} WHERE id=?", (*cols.values(), row_id)); c.commit()
+
+
+@app.get("/share/<token>")
+def share_page(token):
+    row, mode = find_share(token)
+    if not row or (mode == "read" and not row["public"]):
+        return render_template("share_missing.html", model=MODEL,
+                               reason="private" if row else "missing"), 404
+    return render_template("share.html", model=MODEL, mode=mode, token=token)
+
+
+@app.get("/api/share/<token>")
+def share_get(token):
+    row, mode = find_share(token)
+    if not row or (mode == "read" and not row["public"]):
+        return jsonify(error="This link isn't available."), 404
+    return jsonify(share_json(row, mode))
+
+
+@app.post("/api/share")
+def share_create():
+    ip = request.remote_addr or "?"
+    now = time.time()
+    recent = [t for t in _create_log.get(ip, []) if now - t < 3600]
+    if len(recent) >= 20:
+        return jsonify(error="Too many shares created from your network. Try again later."), 429
+    body = request.get_json(silent=True)
+    data = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(data, dict) or not isinstance(data.get("plan"), dict) or not isinstance(data.get("event"), dict):
+        return jsonify(error="Nothing to share yet - generate a plan first."), 400
+    clean = {k: data[k] for k in PLAN_KEYS if k in data}
+    try:
+        clean["event"] = event_from_brief({**clean["event"], "answers": clean["event"].get("additional_details")})
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    clean["stale"] = False
+    blob = json.dumps(clean, ensure_ascii=False)
+    if len(blob) > 400_000:
+        return jsonify(error="Plan is too large to share."), 400
+    rt, wt = str(uuid.uuid4()), str(uuid.uuid4())
+    with closing(db()) as c:
+        c.execute("INSERT INTO shares(read_token,write_token,public,data,created,updated) VALUES(?,?,0,?,?,?)",
+                  (rt, wt, blob, now, now)); c.commit()
+    _create_log[ip] = recent + [now]
+    return jsonify(read_token=rt, write_token=wt, public=False)
+
+
+@app.put("/api/share/<token>/public")
+def share_public(token):
+    row, err = _need_write(token)
+    if err: return err
+    flag = bool((request.get_json(silent=True) or {}).get("public"))
+    _update(row["id"], public=int(flag))
+    return jsonify(public=flag)
+
+
+@app.put("/api/share/<token>/checks")
+def share_checks(token):
+    row, err = _need_write(token)
+    if err: return err
+    ch = (request.get_json(silent=True) or {}).get("checks")
+    if not isinstance(ch, dict) or len(ch) > 300:
+        return jsonify(error="Bad checklist state."), 400
+    ch = {str(k)[:300]: 1 for k, v in ch.items() if v}
+    _update(row["id"], checks=json.dumps(ch, ensure_ascii=False))
+    return jsonify(ok=True)
+
+
+@app.put("/api/share/<token>/brief")
+def share_brief(token):
+    row, err = _need_write(token)
+    if err: return err
+    try:
+        ev = event_from_brief(request.get_json(silent=True))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    data = json.loads(row["data"]); data["event"] = ev; data["stale"] = True
+    _update(row["id"], data=json.dumps(data, ensure_ascii=False))
+    return jsonify(share_json(find_share(token)[0], "write"))
+
+
+@app.post("/api/share/<token>/regenerate")
+def share_regenerate(token):
+    """Save the (optionally edited) brief, then re-run the agents and store the new plan."""
+    row, err = _need_write(token)
+    if err: return err
+    wait = REGEN_COOLDOWN - (time.time() - row["last_regen"])
+    if wait > 0:
+        return jsonify(error=f"Please wait {int(wait) + 1}s before regenerating again."), 429
+    brief = request.get_json(silent=True)
+    data = json.loads(row["data"])
+    try:
+        ev = event_from_brief(brief if brief else {**data["event"], "answers": data["event"].get("additional_details")})
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    data["event"] = ev; data["stale"] = True
+    _update(row["id"], data=json.dumps(data, ensure_ascii=False), last_regen=time.time())   # brief is saved even if agents fail
+    payload = {k: ev[k] for k in ("event_type", "event_date", "budget", "guests", "location", "notes")}
+    payload["answers"] = ev["additional_details"]
+    body, code, _ = run_traced("share-regenerate", do_plan, payload)
+    if code != 200:
+        return jsonify(error=body.get("error", "Regeneration failed."), brief_saved=True), code
+    new = {k: body[k] for k in PLAN_KEYS if k in body}; new["stale"] = False
+    _update(row["id"], data=json.dumps(new, ensure_ascii=False), checks="{}")
+    return jsonify(share_json(find_share(token)[0], "write"))
+
+
+@app.post("/api/share/<token>/rotate")
+def share_rotate(token):
+    row, err = _need_write(token)
+    if err: return err
+    rt, wt = str(uuid.uuid4()), str(uuid.uuid4())
+    _update(row["id"], read_token=rt, write_token=wt)
+    return jsonify(read_token=rt, write_token=wt, public=bool(row["public"]))
+
+
+@app.delete("/api/share/<token>")
+def share_delete(token):
+    row, err = _need_write(token)
+    if err: return err
+    with closing(db()) as c:
+        c.execute("DELETE FROM shares WHERE id=?", (row["id"],)); c.commit()
+    return jsonify(ok=True)
 
 
 if __name__ == "__main__":

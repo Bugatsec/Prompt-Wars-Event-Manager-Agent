@@ -7,10 +7,7 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="/" aria-label="Agent Trio home"><span class="mark">✦</span><span><b>AGENT TRIO</b><small>AI EVENT PLANNER</small></span></a>
-  <div class="top-right"><div id="accentPicker" class="swatches" role="radiogroup" aria-label="Accent colour"></div><span class="model">Model · {{ model }}</span><button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme"><span id="themeIcon">☼</span></button></div>
-</header>
+{% include "_top.html" %}
 <main>
 <section class="hero"><p class="eyebrow">PROMPTWARS × SYNTAX SQUAD</p><h1>Plan the event.<br><em>Catch the chaos.</em></h1><p class="sub">Three AI agents collaborate to turn your event brief into a schedule, budget and actionable checklist.</p></section>
 <section class="layout">
@@ -43,31 +40,13 @@
     <div id="liveBrief" class="brief-review live-grid"></div>
   </aside>
 </section>
-<section id="loading" class="loading hidden">
-  <div class="loading-head"><div class="spinner"></div><div><b id="loadingTitle">Agents are getting to work...</b><p id="loadingText">Mastermind is breaking down your event.</p></div></div>
-  <div class="agent-steps" id="agentSteps">
-    <div class="astep"><div class="avatar blue">M</div><div><b>Mastermind</b><small>Task breakdown</small></div><span class="astate"></span></div>
-    <div class="astep"><div class="avatar green">W</div><div><b>Workhorse</b><small>Schedule · budget · checklist</small></div><span class="astate"></span></div>
-    <div class="astep"><div class="avatar orange">D</div><div><b>Devil's Advocate</b><small>Risks &amp; budget check</small></div><span class="astate"></span></div>
-  </div>
-</section>
-<section id="error" class="error hidden"></section>
-<section id="results" class="results hidden">
-  <div class="result-head"><div><span class="step">YOUR EVENT PLAN</span><h2 id="resultTitle">Your plan</h2></div><div class="export-actions"><label class="export-label" for="exportFormat">Export as</label><select id="exportFormat"><option value="md">Markdown (.md)</option><option value="pdf">PDF (.pdf)</option><option value="doc">Word document (.doc)</option><option value="html">HTML (.html)</option></select><button id="exportBtn" class="secondary" type="button">Export ↗</button><button id="copyBtn" class="secondary" type="button">Copy</button><button id="editBtn" class="secondary" type="button">↺ Edit brief</button></div></div>
-  <div id="status" class="status"></div><div class="summary-grid" id="summary"></div>
-  <div class="result-grid">
-    <div class="panel result-panel"><span class="step">THE SCHEDULE</span><h3>Event timeline</h3><div id="schedule" class="timeline"></div></div>
-    <div class="panel result-panel"><span class="step">THE MONEY</span><h3>Budget breakdown</h3><div id="budgetChart" class="donut-wrap"></div><div id="budget"></div><div id="budgetTotal" class="total"></div><div id="budgetChecks"></div></div>
-  </div>
-  <div class="panel result-panel"><span class="step">GET IT DONE</span><h3>Action checklist</h3><div id="checkProgress" class="check-progress"></div><div id="checklist"></div></div>
-  <div class="result-grid">
-    <div class="panel result-panel"><span class="step">MASTERMIND</span><h3>Task breakdown</h3><div id="tasks"></div></div>
-    <div class="panel result-panel"><span class="step">DEVIL'S ADVOCATE</span><h3>Review & risks</h3><div id="review"></div></div>
-  </div>
-  <div class="panel result-panel"><span class="step">ASSUMPTIONS</span><div id="assumptions"></div></div>
-  <p class="disclaimer">AI-generated plan. Prices, availability, venue rules and local requirements have not been independently verified. Confirm details with suppliers before making payments.</p>
-</section>
+{% set shared = false %}{% include "_results.html" %}
 </main>
 <footer>AGENT TRIO <span>PLAN · EXECUTE · CHALLENGE</span></footer>
+<div id="shareModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+  <div class="modal-card"><button type="button" class="modal-x" id="shareClose" aria-label="Close">✕</button>
+  <span class="step">SHARE</span><h3 id="shareTitle">Share this plan</h3><div id="sharePanel"><p class="privacy">Creating link…</p></div></div>
+</div>
+<script src="/static/common.js"></script>
 <script src="/static/app.js"></script>
 </body></html>
