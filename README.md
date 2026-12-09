@@ -19,6 +19,9 @@ A Flask event-planning app where three agents collaborate:
 5. Run: `python app.py`
 6. Open `http://127.0.0.1:5000`.
 
+## Deploying (Render etc.)
+The app binds `0.0.0.0:$PORT` and runs with debug off, so `python app.py` works as the start command. Recommended: Start command `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300` (the plan takes several model calls, so keep the timeout high). Set `OPENROUTER_API_KEY` in the service environment variables. Use `FLASK_DEBUG=1` locally only.
+
 ## Debugging
 Open `http://127.0.0.1:5000/debug` to submit test data and see every agent call (request, raw model reply, HTTP status, timing, parse result) plus any errors/tracebacks. Real runs from the main app also show up under *Recent runs*. Set `ENABLE_DEBUG_ROUTE=0` to disable.
 
