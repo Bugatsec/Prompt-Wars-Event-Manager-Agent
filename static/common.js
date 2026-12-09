@@ -169,3 +169,50 @@ function confetti() {
     if (++f < 110) requestAnimationFrame(tick); else cv.remove();
   })();
 }
+
+// ================= sharing UI (used by the main page modal and the share page) =================
+const shareUrl = t => `${location.origin}/share/${t}`;
+async function shareApi(token, path, method, body) {
+  const r = await fetch(`/api/share/${token}${path}`, {method, headers:{'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+async function copyText(text, btn) {
+  const t = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied ✓'; }
+  catch (e) { const i = btn.closest('.link-row').querySelector('input'); i.select(); btn.textContent = 'Press Ctrl+C'; }
+  setTimeout(() => btn.textContent = t, 1500);
+}
+// st = {read_token, write_token, public}; cb = {onRotate(newState), onStop()}
+function renderSharePanel(host, st, cb = {}) {
+  const pub = !!st.public;
+  host.innerHTML = `
+    <div class="perm">
+      <div class="perm-head"><b>Write access</b><span class="badge ok">view + edit brief</span></div>
+      <p class="privacy">Anyone with this link can see the plan <b>and edit the brief</b>, then regenerate it. Share it only with people you trust.</p>
+      <div class="link-row"><input readonly value="${esc(shareUrl(st.write_token))}"><button type="button" class="secondary" data-copy="write">Copy</button></div>
+    </div>
+    <div class="perm">
+      <div class="perm-head"><b>Read access</b><span class="badge na">view + export only</span>
+        <label class="switch"><input type="checkbox" id="pubToggle" ${pub ? 'checked' : ''}><i></i><span>Make public</span></label></div>
+      <p class="privacy" id="pubHelp">${pub ? 'Public: anyone with this link can view and export the plan. They cannot edit anything.' : 'Not public yet. Turn on <b>Make public</b> to let anyone with the link view and export the plan (no editing).'}</p>
+      <div class="link-row ${pub ? '' : 'off'}"><input readonly value="${esc(shareUrl(st.read_token))}"><button type="button" class="secondary" data-copy="read" ${pub ? '' : 'disabled'}>Copy</button></div>
+    </div>
+    <div class="share-actions"><button type="button" class="secondary" id="rotateBtn">↻ Reset links</button><button type="button" class="secondary danger" id="stopBtn">Stop sharing</button><span class="privacy" id="shareMsg"></span></div>`;
+  const msg = t => host.querySelector('#shareMsg').textContent = t || '';
+  host.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(shareUrl(b.dataset.copy === 'write' ? st.write_token : st.read_token), b));
+  host.querySelector('#pubToggle').onchange = async e => {
+    try { const r = await shareApi(st.write_token, '/public', 'PUT', {public: e.target.checked}); st.public = r.public; renderSharePanel(host, st, cb); }
+    catch (err) { e.target.checked = !e.target.checked; msg(err.message); }
+  };
+  host.querySelector('#rotateBtn').onclick = async () => {
+    if (!confirm('Reset both links? The current links will stop working.')) return;
+    try { const r = await shareApi(st.write_token, '/rotate', 'POST'); Object.assign(st, r); renderSharePanel(host, st, cb); cb.onRotate && cb.onRotate(st); }
+    catch (err) { msg(err.message); }
+  };
+  host.querySelector('#stopBtn').onclick = async () => {
+    if (!confirm('Stop sharing? Both links will stop working permanently.')) return;
+    try { await shareApi(st.write_token, '', 'DELETE'); cb.onStop && cb.onStop(); } catch (err) { msg(err.message); }
+  };
+}

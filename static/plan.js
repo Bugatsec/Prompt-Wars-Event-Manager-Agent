@@ -1,11 +1,11 @@
 // /plan page: runs the agents (live orchestration view), then shows the finished plan.
 const orch = $('#orch'), results = $('#results'), orchErr = $('#orchError');
 const STEPS = [
-  {id: 'mastermind', name: 'Mastermind', role: 'Breaks the event into workstreams and dependencies', cls: 'blue', letter: 'M'},
-  {id: 'workhorse', name: 'Workhorse', role: 'Drafts the schedule, budget and checklist', cls: 'green', letter: 'W'},
-  {id: 'review', name: "Devil's Advocate", role: 'Reviews risks, overlaps and budget maths', cls: 'orange', letter: 'D'},
-  {id: 'revision', name: 'Workhorse · revision', role: 'Fixes whatever the review flagged', cls: 'green', letter: 'W'},
-  {id: 'final', name: "Devil's Advocate · final check", role: 'Re-checks the revised plan', cls: 'orange', letter: 'D'}
+  {id: 'mastermind', name: 'Mastermind', role: 'Breaks the event into workstreams and dependencies', img: 'mastermind'},
+  {id: 'workhorse', name: 'Workhorse', role: 'Drafts the schedule, budget and checklist', img: 'workhorse'},
+  {id: 'review', name: "Devil's Advocate", role: 'Reviews risks, overlaps and budget maths', img: 'devil'},
+  {id: 'revision', name: 'Workhorse · revision', role: 'Fixes whatever the review flagged', img: 'workhorse'},
+  {id: 'final', name: "Devil's Advocate · final check", role: 'Re-checks the revised plan', img: 'devil'}
 ];
 const STATE_LABEL = {wait: 'WAITING', work: 'WORKING…', done: '✓ DONE', skip: 'NOT NEEDED'};
 let shareState = null, t0 = 0, timerId = null;
@@ -15,7 +15,7 @@ function buildPipeline() {
   $('#pipeline').innerHTML = STEPS.map((s, i) => `
     <div class="pstep wait" data-id="${s.id}">
       <div class="pline"></div>
-      <div class="avatar ${s.cls}">${s.letter}</div>
+      <div class="avatar"><img src="/static/agents/${s.img}.svg" alt="${esc(s.name)}"></div>
       <div class="pbody"><div class="phead"><b>${esc(s.name)}</b><span class="pstate">${STATE_LABEL.wait}</span></div>
         <small>${esc(s.role)}</small><div class="pout"></div></div>
     </div>`).join('');
@@ -104,7 +104,7 @@ async function runPlan(brief) {
 
 // ---------------------------------------------------------------- finished plan
 function showPlan(data, fresh) {
-  planData = data; orch.classList.add('hidden'); orchErr.classList.add('hidden');
+  planData = data; setTreeName(data); orch.classList.add('hidden'); orchErr.classList.add('hidden');
   render(data); results.classList.remove('hidden');
   setActionsEnabled(true); showAskFab(true);
   scrollTo({top: 0, behavior: fresh ? 'smooth' : 'auto'});
@@ -138,6 +138,7 @@ async function syncShare() {      // keep the shared copy equal to the plan afte
 
 // ---------------------------------------------------------------- boot
 function boot() {
+  initTree();
   initExportMenu(); initShareMenu(shareProvider); initCopyButton();
   $('#editBtn')?.addEventListener('click', () => { location.href = '/?edit=1'; });
   initAsk({

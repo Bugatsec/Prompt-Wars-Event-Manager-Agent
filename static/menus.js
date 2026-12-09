@@ -250,3 +250,21 @@ function initAsk(cfg) {
   $('#askFab').addEventListener('click', openDrawer);
 }
 function showAskFab(on) { $('#askFab')?.classList.toggle('hidden', !on); }
+
+// ---------------------------------------------------------------- file-tree navigation (left side)
+function initTree() {
+  const tree = $('#subnav'); if (!tree) return;
+  const links = [...tree.querySelectorAll('a[data-sec]')];
+  links.forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    document.getElementById(a.dataset.sec)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    links.forEach(l => l.classList.toggle('on', l === a));
+  }));
+  window.treeSpy = () => {
+    let cur = links[0];
+    links.forEach(l => { const el = document.getElementById(l.dataset.sec); if (el && el.offsetHeight && el.getBoundingClientRect().top < 200) cur = l; });
+    links.forEach(l => l.classList.toggle('on', l === cur));
+  };
+  addEventListener('scroll', window.treeSpy, {passive: true}); window.treeSpy();
+}
+function setTreeName(d) { const n = $('#ftName'); if (n) n.textContent = safeName(d) + '-plan'; setTimeout(() => window.treeSpy && window.treeSpy(), 60); }

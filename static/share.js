@@ -13,7 +13,7 @@ window.CHECK_HOOK = {
 function showError(msg) { errorBox.textContent = msg; errorBox.classList.remove('hidden'); }
 
 function apply(share) {
-  SHARE = share; planData = share.data; checksState = share.checks || {}; lastUpdated = share.updated;
+  SHARE = share; planData = share.data; setTreeName(planData); checksState = share.checks || {}; lastUpdated = share.updated;
   document.querySelector('#staleNote').classList.toggle('hidden', !share.data.stale);
   render(planData);
   results.classList.remove('hidden'); setActionsEnabled(true); showAskFab(MODE === 'write');
@@ -76,7 +76,7 @@ if (MODE === 'read') setInterval(async () => {
 }, 30000);
 
 // ---------- header menus + ask/update (write link only)
-initExportMenu(); initCopyButton();
+initExportMenu(); initCopyButton(); initTree();
 if (MODE === 'write') {
   initShareMenu({
     ensure: async () => SHARE,

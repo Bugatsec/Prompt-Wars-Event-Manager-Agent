@@ -233,3 +233,26 @@ main.wide{max-width:1360px;padding-left:clamp(16px,3.2vw,48px);padding-right:cla
   .menu{position:fixed;left:12px;right:12px;top:72px;width:auto}
 }
 @media print{.top,.subnav,.fab,.drawer,.scrim,.toast,.plan-tools,#orch{display:none!important}.results{margin:0}.plan-hero .summary-grid{grid-template-columns:repeat(4,1fr)}.checklist-grid{display:block}}
+
+/* ---- v4.1: file-tree sidebar + agent avatars ---- */
+.plan-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}
+.plan-main{min-width:0}
+.filetree{position:sticky;top:92px;display:flex;flex-direction:column;gap:2px;padding:14px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:13px 'DM Mono',monospace}
+.ft-root{display:flex;align-items:center;gap:8px;padding:6px 10px 10px;color:var(--ink);font-weight:500;border-bottom:1px solid var(--line);margin-bottom:6px;overflow-wrap:anywhere}
+.ft-root svg{color:var(--accent);flex:none}
+.filetree a{display:flex;align-items:center;gap:9px;padding:7px 10px 7px 14px;border-radius:7px;color:var(--muted);text-decoration:none;border-left:2px solid transparent;transition:background .15s,color .15s}
+.filetree a:hover{background:var(--soft);color:var(--ink)}
+.filetree a.on{background:color-mix(in srgb,var(--accent-base,#9dd42e) 14%,transparent);color:var(--ink);border-left-color:var(--accent)}
+.ft-file{flex:none;width:11px;height:13px;border:1.5px solid currentColor;border-radius:2px;position:relative;opacity:.8}
+.ft-file::after{content:"";position:absolute;left:2px;right:2px;top:3px;height:1.5px;background:currentColor;box-shadow:0 3px 0 currentColor}
+.filetree a.on .ft-file{color:var(--accent);opacity:1}
+.avatar{width:44px;height:44px;border-radius:13px;overflow:hidden;flex:none;background:none}
+.avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.pstep .pline{left:21px;top:50px}
+@media(max-width:1000px){
+  .plan-layout{grid-template-columns:1fr;gap:14px}
+  .filetree{position:sticky;top:64px;z-index:20;flex-direction:row;overflow-x:auto;padding:8px;gap:6px;scrollbar-width:none}
+  .ft-root{border:0;margin:0;padding:6px 8px;white-space:nowrap}
+  .filetree a{flex:none;white-space:nowrap;border-left:0;border-bottom:2px solid transparent}.filetree a.on{border-bottom-color:var(--accent)}
+}
+@media print{.filetree{display:none!important}.plan-layout{display:block}}

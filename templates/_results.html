@@ -1,7 +1,16 @@
 <section id="results" class="results hidden">
-  <nav class="subnav" id="subnav" aria-label="Plan sections">
-    <a href="#overview">Overview</a><a href="#schedule-sec">Schedule</a><a href="#budget-sec">Budget</a><a href="#checklist-sec">Checklist</a><a href="#tasks-sec">Tasks</a><a href="#review-sec">Review</a><a href="#assumptions-sec">Assumptions</a>
-  </nav>
+  <div class="plan-layout">
+  <aside class="filetree" id="subnav" aria-label="Plan sections">
+    <div class="ft-root"><svg viewBox="0 0 16 16" width="15" height="15"><path fill="currentColor" d="M1.75 2A1.75 1.75 0 0 0 0 3.75v8.5C0 13.22.78 14 1.75 14h12.5c.97 0 1.75-.78 1.75-1.75v-6.5A1.75 1.75 0 0 0 14.25 4H8.1L6.7 2.3A1.75 1.75 0 0 0 5.4 2z"/></svg><span id="ftName">event-plan</span></div>
+    <a href="#overview" data-sec="overview"><i class="ft-file"></i>overview.md</a>
+    <a href="#schedule-sec" data-sec="schedule-sec"><i class="ft-file"></i>schedule.md</a>
+    <a href="#budget-sec" data-sec="budget-sec"><i class="ft-file"></i>budget.md</a>
+    <a href="#checklist-sec" data-sec="checklist-sec"><i class="ft-file"></i>checklist.md</a>
+    <a href="#tasks-sec" data-sec="tasks-sec"><i class="ft-file"></i>tasks.md</a>
+    <a href="#review-sec" data-sec="review-sec"><i class="ft-file"></i>review.md</a>
+    <a href="#assumptions-sec" data-sec="assumptions-sec"><i class="ft-file"></i>assumptions.md</a>
+  </aside>
+  <div class="plan-main">
   <div class="panel plan-hero" id="overview">
     <div class="plan-hero-top">
       <div class="plan-title"><span class="step">YOUR EVENT PLAN</span><h2 id="resultTitle">Your plan</h2><p id="eventMeta" class="event-meta"></p></div>
@@ -25,5 +34,6 @@
     <div class="panel result-panel" id="review-sec"><span class="step">DEVIL'S ADVOCATE</span><h3>Review &amp; risks</h3><div id="review"></div></div>
   </div>
   <div class="panel result-panel" id="assumptions-sec"><span class="step">ASSUMPTIONS</span><div id="assumptions"></div></div>
+  </div></div>
   <p class="disclaimer">AI-generated plan. Prices, availability, venue rules and local requirements have not been independently verified. Confirm details with suppliers before making payments.</p>
 </section>
