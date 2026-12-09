@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000"><meta name="robots" content="noindex,nofollow">
+<title>Your event plan — Agent Trio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="plan-page">
+{% include "_top.html" %}
+<main class="wide">
+  <section id="orch" class="orch hidden" aria-live="polite">
+    <div class="orch-head">
+      <p class="eyebrow" id="orchEyebrow">AGENTS AT WORK</p>
+      <h1 id="orchTitle">Building your <em>plan.</em></h1>
+      <p class="sub" id="orchSub">Three agents are working through your brief one after another. This usually takes 30–90 seconds.</p>
+      <div id="orchBrief" class="orch-brief"></div>
+    </div>
+    <div class="orch-bar"><div class="progress-track"><div id="orchProgress"></div></div><span id="orchTimer" class="page-count">00:00</span></div>
+    <div class="orch-grid">
+      <div id="pipeline" class="pipeline"></div>
+      <aside class="panel orch-log-panel"><div class="agents-title"><span class="step">ACTIVITY LOG</span><span class="live" id="orchLive">● LIVE</span></div><div id="orchLog" class="orch-log"></div></aside>
+    </div>
+    <div id="orchError" class="orch-error hidden">
+      <b>Something went wrong</b><p id="orchErrorText"></p>
+      <div class="share-actions"><button id="retryBtn" class="primary" type="button">↻ Try again</button><a class="secondary btn-link" href="/?edit=1">← Edit brief</a></div>
+    </div>
+  </section>
+  {% set shared = false %}{% include "_results.html" %}
+</main>
+<footer>AGENT TRIO <span>PLAN · EXECUTE · CHALLENGE</span></footer>
+{% include "_share_modal.html" %}{% include "_ask.html" %}
+<script src="/static/common.js"></script>
+<script src="/static/menus.js"></script>
+<script src="/static/plan.js"></script>
+</body></html>

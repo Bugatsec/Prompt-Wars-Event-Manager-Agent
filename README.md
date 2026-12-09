@@ -11,6 +11,12 @@ A Flask event-planning app where three agents collaborate:
 - An intake assistant asks relevant follow-up questions for missing details (venue capacity, day/night timing, duration, indoor/outdoor, catering, etc.).
 - Exports the generated plan as Markdown, HTML, Word-compatible `.doc`, or PDF via the browser print dialog.
 
+## Flow
+1. **/** - step-by-step brief wizard. *Build my plan* opens **/plan** (Back returns to the wizard).
+2. **/plan** - live orchestration view (Mastermind, Workhorse, Devil's Advocate, optional revision, final check, with timings and an activity log streamed from `/api/plan/stream`). When finished it switches to the full-width plan.
+3. Header: **Share** and **Export** dropdowns (export: PDF, Word, Markdown, HTML, CSV, TXT, JSON; share: view link, edit link, WhatsApp, email, device share sheet, manage access).
+4. On the plan: **Copy**, **Edit brief** (back to the wizard, prefilled) and **Ask or update** - ask a question about the plan, or tell it to add/change things and the plan is revised (`/api/plan/ask`).
+
 ## Setup
 1. Install Python 3.10+.
 2. Install dependencies: `pip install -r requirements.txt`

@@ -1,24 +1,29 @@
-<section id="loading" class="loading hidden">
-  <div class="loading-head"><div class="spinner"></div><div><b id="loadingTitle">Agents are getting to work...</b><p id="loadingText">Mastermind is breaking down your event.</p></div></div>
-  <div class="agent-steps" id="agentSteps">
-    <div class="astep"><div class="avatar blue">M</div><div><b>Mastermind</b><small>Task breakdown</small></div><span class="astate"></span></div>
-    <div class="astep"><div class="avatar green">W</div><div><b>Workhorse</b><small>Schedule · budget · checklist</small></div><span class="astate"></span></div>
-    <div class="astep"><div class="avatar orange">D</div><div><b>Devil's Advocate</b><small>Risks &amp; budget check</small></div><span class="astate"></span></div>
-  </div>
-</section>
-<section id="error" class="error hidden"></section>
 <section id="results" class="results hidden">
-  <div class="result-head"><div><span class="step">YOUR EVENT PLAN</span><h2 id="resultTitle">Your plan</h2></div><div class="export-actions"><label class="export-label" for="exportFormat">Export as</label><select id="exportFormat"><option value="md">Markdown (.md)</option><option value="pdf">PDF (.pdf)</option><option value="doc">Word document (.doc)</option><option value="html">HTML (.html)</option></select><button id="exportBtn" class="secondary" type="button">Export ↗</button><button id="copyBtn" class="secondary" type="button">Copy</button>{% if not shared %}<button id="editBtn" class="secondary" type="button">↺ Edit brief</button><button id="shareBtn" class="primary" type="button">Share ⤴</button>{% endif %}</div></div>
-  <div id="status" class="status"></div><div class="summary-grid" id="summary"></div>
-  <div class="result-grid">
-    <div class="panel result-panel"><span class="step">THE SCHEDULE</span><h3>Event timeline</h3><div id="schedule" class="timeline"></div></div>
-    <div class="panel result-panel"><span class="step">THE MONEY</span><h3>Budget breakdown</h3><div id="budgetChart" class="donut-wrap"></div><div id="budget"></div><div id="budgetTotal" class="total"></div><div id="budgetChecks"></div></div>
+  <nav class="subnav" id="subnav" aria-label="Plan sections">
+    <a href="#overview">Overview</a><a href="#schedule-sec">Schedule</a><a href="#budget-sec">Budget</a><a href="#checklist-sec">Checklist</a><a href="#tasks-sec">Tasks</a><a href="#review-sec">Review</a><a href="#assumptions-sec">Assumptions</a>
+  </nav>
+  <div class="panel plan-hero" id="overview">
+    <div class="plan-hero-top">
+      <div class="plan-title"><span class="step">YOUR EVENT PLAN</span><h2 id="resultTitle">Your plan</h2><p id="eventMeta" class="event-meta"></p></div>
+      <div class="plan-tools">
+        <button id="copyBtn" class="secondary tool" type="button">⧉ Copy</button>
+        {% if not shared %}<button id="editBtn" class="secondary tool" type="button">✎ Edit brief</button>{% endif %}
+        {% if not shared or mode|default('read') == 'write' %}<button id="askBtn" class="secondary tool accent-outline" type="button">✦ Ask or update</button>{% endif %}
+      </div>
+    </div>
+    <p id="eventSummary" class="plan-summary"></p>
+    <div id="status" class="status"></div>
+    <div class="summary-grid" id="summary"></div>
   </div>
-  <div class="panel result-panel"><span class="step">GET IT DONE</span><h3>Action checklist</h3><div id="checkProgress" class="check-progress"></div><div id="checklist"></div></div>
   <div class="result-grid">
-    <div class="panel result-panel"><span class="step">MASTERMIND</span><h3>Task breakdown</h3><div id="tasks"></div></div>
-    <div class="panel result-panel"><span class="step">DEVIL'S ADVOCATE</span><h3>Review & risks</h3><div id="review"></div></div>
+    <div class="panel result-panel" id="schedule-sec"><span class="step">THE SCHEDULE</span><h3>Event timeline</h3><div id="schedule" class="timeline"></div></div>
+    <div class="panel result-panel" id="budget-sec"><span class="step">THE MONEY</span><h3>Budget breakdown</h3><div id="budgetChart" class="donut-wrap"></div><div id="budget"></div><div id="budgetTotal" class="total"></div><div id="budgetChecks"></div></div>
   </div>
-  <div class="panel result-panel"><span class="step">ASSUMPTIONS</span><div id="assumptions"></div></div>
+  <div class="panel result-panel" id="checklist-sec"><span class="step">GET IT DONE</span><h3>Action checklist</h3><div id="checkProgress" class="check-progress"></div><div id="checklist" class="checklist-grid"></div></div>
+  <div class="result-grid">
+    <div class="panel result-panel" id="tasks-sec"><span class="step">MASTERMIND</span><h3>Task breakdown</h3><div id="tasks"></div></div>
+    <div class="panel result-panel" id="review-sec"><span class="step">DEVIL'S ADVOCATE</span><h3>Review &amp; risks</h3><div id="review"></div></div>
+  </div>
+  <div class="panel result-panel" id="assumptions-sec"><span class="step">ASSUMPTIONS</span><div id="assumptions"></div></div>
   <p class="disclaimer">AI-generated plan. Prices, availability, venue rules and local requirements have not been independently verified. Confirm details with suppliers before making payments.</p>
 </section>

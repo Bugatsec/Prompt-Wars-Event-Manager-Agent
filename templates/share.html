@@ -8,7 +8,7 @@
 </head>
 <body data-mode="{{ mode }}" data-token="{{ token }}">
 {% include "_top.html" %}
-<main>
+<main class="wide">
 <section class="hero share-hero">
   <p class="eyebrow">SHARED EVENT PLAN</p>
   <h1 id="shareHeading">{% if mode == 'write' %}Edit &amp; <em>collaborate.</em>{% else %}Shared <em>with you.</em>{% endif %}</h1>
@@ -21,9 +21,11 @@
 </section>
 {% endif %}
 <div id="staleNote" class="status hidden">The brief was edited after this plan was generated, so the plan below may be out of date.</div>
-{% set shared = true %}{% include "_results.html" %}
+{% set shared = true %}{% include "_loading.html" %}<section id="error" class="error hidden"></section>{% include "_results.html" %}
 </main>
 <footer>AGENT TRIO <span>PLAN · EXECUTE · CHALLENGE</span></footer>
+{% include "_share_modal.html" %}{% include "_ask.html" %}
 <script src="/static/common.js"></script>
+<script src="/static/menus.js"></script>
 <script src="/static/share.js"></script>
 </body></html>

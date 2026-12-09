@@ -1,0 +1,12 @@
+<button id="askFab" class="fab hidden" type="button"><span>✦</span> Ask or update</button>
+<div id="drawerScrim" class="scrim"></div>
+<aside id="askDrawer" class="drawer" aria-label="Ask or update the plan" aria-hidden="true">
+  <div class="drawer-head"><div><span class="step">PLAN ASSISTANT</span><h3>Ask or update</h3></div><button id="askClose" class="drawer-x" type="button" aria-label="Close">✕</button></div>
+  <div id="askLog" class="ask-log" aria-live="polite"></div>
+  <div class="ask-foot">
+    <div id="askChips" class="ask-chips"></div>
+    <form id="askForm"><textarea id="askInput" rows="2" maxlength="1000" placeholder="Ask a question, or tell me what to add or change…"></textarea><button id="askSend" class="primary" type="submit" aria-label="Send">Send ↑</button></form>
+    <p class="privacy">Questions are answered from your plan. Requests to add or change things update the plan itself.</p>
+  </div>
+</aside>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>

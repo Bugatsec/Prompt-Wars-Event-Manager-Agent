@@ -1,7 +1,5 @@
 const form = document.querySelector('#eventForm');
-const loading = document.querySelector('#loading');
 const errorBox = document.querySelector('#error');
-const results = document.querySelector('#results');
 const pages = [];
 let currentPage = 0, questions = [], answers = {};
 function briefPayload() {
@@ -82,7 +80,7 @@ async function getQuestions() {
   await sleep(1100 + Math.random() * 600);
   const keep = answers;
   questions = presetQuestions(brief);
-  answers = {}; questions.forEach(q => { if (keep[q.key]) answers[q.key] = keep[q.key]; });
+  answers = {...keep};
   agentAsked = false; briefSig = sig;
   document.querySelectorAll('.dynamic-page').forEach(el => el.remove());
   questions.forEach((q, i) => addQuestionPage(q, i));
@@ -107,21 +105,16 @@ function showReview() {
   Object.entries(answers).forEach(([k,v]) => { if (v) pairs.push([k.replaceAll('_',' '),v]); });
   document.querySelector('#briefReview').innerHTML = pairs.map(([k,v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('');
 }
-async function buildPlan() {
-  errorBox.classList.add('hidden'); results.classList.add('hidden'); loading.classList.remove('hidden');
-  const btn = document.querySelector('#nextBtn'); btn.disabled = true;
-  let stage = 0;
-  document.querySelector('#loadingTitle').textContent = stages[0][0];
-  document.querySelector('#loadingText').textContent = stages[0][1];
-  setAgentStage(0);
-  const ticker = setInterval(() => { stage = Math.min(stage + 1, stages.length - 1); document.querySelector('#loadingTitle').textContent = stages[stage][0]; document.querySelector('#loadingText').textContent = stages[stage][1]; setAgentStage(stage); }, 8500);
+// "Build my plan" opens the dedicated /plan page, which shows the agents working and then the finished plan.
+function buildPlan() {
+  const payload = {...briefPayload(), answers};
   try {
-    const payload = {...briefPayload(), answers};
-    const r = await fetch('/api/plan', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-    const data = await r.json(); if (!r.ok) throw new Error(data.error || 'Request failed');
-    planData = data; shareState = null; setAgentStage(99); render(data); results.classList.remove('hidden'); results.scrollIntoView({behavior:'smooth'}); confetti();
-  } catch (err) { errorBox.textContent = err.message; errorBox.classList.remove('hidden'); }
-  finally { clearInterval(ticker); loading.classList.add('hidden'); btn.disabled = false; }
+    localStorage.setItem('trio:brief', JSON.stringify(payload));
+    localStorage.removeItem('trio:last'); localStorage.removeItem('trio:share'); localStorage.removeItem('trio:chat');
+    sessionStorage.setItem('trio:job', '1');
+  } catch (e) { errorBox.textContent = 'Your browser blocked local storage, so the plan page cannot start. Allow site data and try again.'; errorBox.classList.remove('hidden'); return; }
+  document.querySelector('#nextBtn').disabled = true;
+  location.href = '/plan';
 }
 document.querySelector('#nextBtn').addEventListener('click', async () => {
   const all = [...document.querySelectorAll('.wizard-page')];
@@ -211,40 +204,25 @@ document.querySelector('#typeChips').addEventListener('click', e => { const c = 
 document.querySelector('#budgetChips').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) setField('budget', c.dataset.v); });
 form.addEventListener('input', markChips);
 
-document.querySelector('#editBtn').addEventListener('click', () => {
-  showPage(0, -1); document.querySelector('.wizard-panel').scrollIntoView({behavior: 'smooth'});
-});
-
 // ---- keyboard: Enter = continue, Esc = back
 document.addEventListener('keydown', e => {
-  if (e.target.closest('#accentPicker, #exportFormat, .export-actions')) return;
+  if (e.target.closest('#accentPicker, .menu-wrap')) return;
   const nb = document.querySelector('#nextBtn');
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.tagName !== 'BUTTON') {
     if (e.target.tagName === 'TEXTAREA' && !(e.ctrlKey || e.metaKey)) return;
     if (!nb.disabled && e.target.closest('#eventForm')) { e.preventDefault(); nb.click(); }
   } else if (e.key === 'Escape') {
-    if (!shareModal.classList.contains('hidden')) { shareModal.classList.add('hidden'); return; }
     const bb = document.querySelector('#backBtn'); if (!bb.disabled) bb.click();
   }
 });
 
-// ---- share button -> modal
-let shareState = null;
-const shareModal = document.querySelector('#shareModal');
-async function openShare() {
-  if (!planData) return;
-  shareModal.classList.remove('hidden');
-  const host = document.querySelector('#sharePanel');
-  if (!shareState) {
-    host.innerHTML = '<p class="privacy">Creating link…</p>';
-    try {
-      const r = await fetch('/api/share', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({data: planData})});
-      const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Could not create share link');
-      shareState = d;
-    } catch (err) { host.innerHTML = `<div class="error" style="margin:0">${esc(err.message)}</div>`; return; }
-  }
-  renderSharePanel(host, shareState, {onStop: () => { shareState = null; shareModal.classList.add('hidden'); }});
-}
-document.querySelector('#shareBtn').addEventListener('click', openShare);
-document.querySelector('#shareClose').addEventListener('click', () => shareModal.classList.add('hidden'));
-shareModal.addEventListener('click', e => { if (e.target === shareModal) shareModal.classList.add('hidden'); });
+// ---- "Edit brief" coming back from the plan page: refill the form with the last brief
+(function restoreBrief() {
+  if (!/[?&]edit=1/.test(location.search)) return;
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('trio:brief') || 'null'); } catch (e) {}
+  if (!saved) return;
+  ['event_type','event_date','guests','budget','location','notes'].forEach(k => { if (form.elements[k] && saved[k] != null) form.elements[k].value = saved[k]; });
+  answers = (saved.answers && typeof saved.answers === 'object') ? {...saved.answers} : {};
+  markChips(); renderLiveBrief();
+  history.replaceState(null, '', '/');
+})();

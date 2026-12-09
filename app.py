@@ -3,7 +3,7 @@ from contextlib import closing
 from collections import deque
 from contextvars import ContextVar
 from datetime import datetime, timezone
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, Response, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
 from dotenv import load_dotenv
 import requests
@@ -142,6 +142,11 @@ def home():
     return render_template("index.html", model=MODEL)
 
 
+@app.get("/plan")
+def plan_page():
+    return render_template("plan.html", model=MODEL, actions=True)
+
+
 def do_clarify(data):
     if not isinstance(data, dict):
         return {"error": "Body must be a JSON object."}, 400
@@ -196,85 +201,161 @@ def do_clarify(data):
         raise TimeoutError("The question-generation request timed out. Try again.")
 
 
-def do_plan(data):
+def _event_from_plan_request(data):
+    """Validate the /api/plan body. Returns (event, None) or (None, (body, status))."""
     if not isinstance(data, dict):
-        return {"error": "Body must be a JSON object."}, 400
+        return None, ({"error": "Body must be a JSON object."}, 400)
     required = ["event_type", "event_date", "budget", "guests"]
     if any(not data.get(k) for k in required):
-        return {"error": "Please provide event type, date, budget and guest count."}, 400
+        return None, ({"error": "Please provide event type, date, budget and guest count."}, 400)
     try:
         event = {
             "event_type": str(data["event_type"])[:120],
             "event_date": str(data["event_date"])[:40],
             "budget": float(data["budget"]),
-            "guests": int(data["guests"]),
-            "location": str(data.get("location", "Not specified"))[:160],
+            "guests": int(float(data["guests"])),
+            "location": (str(data.get("location") or "")[:160]) or "Not specified",
             "notes": str(data.get("notes", ""))[:1200],
             "additional_details": data.get("answers", {}) if isinstance(data.get("answers", {}), dict) else {},
             "currency": "INR"
         }
-        if event["budget"] <= 0 or event["guests"] <= 0:
-            return {"error": "Budget and guest count must be greater than zero."}, 400
+    except (TypeError, ValueError):
+        return None, ({"error": "Budget and guest count must be numbers."}, 400)
+    if event["budget"] <= 0 or event["guests"] <= 0:
+        return None, ({"error": "Budget and guest count must be greater than zero."}, 400)
+    return event, None
 
-        mastermind = ask_agent(
-            "Mastermind",
-            "You are Mastermind, the planning agent. Break the event into clear workstreams and dependencies. "
-            "Use the additional details supplied by the organiser. Clearly flag unknowns rather than inventing them. "
-            "Return JSON with keys: objectives (array), tasks (array of objects with id, task, owner, dependency). "
-            "Do not invent confirmed vendors or prices.",
-            {"event": event}
-        )
-        workhorse = ask_agent(
-            "Workhorse",
-            "You are Workhorse, the execution agent. Create a practical event plan from the event brief and task breakdown. "
-            "Return JSON with keys: event_summary, schedule (array of objects with time, activity, duration, notes), "
-            "budget (array of objects with item, amount, reason), checklist (array of objects with task, when, priority), "
-            "assumptions (array). Budget amounts must be numeric INR. Ensure budget allocation does not exceed the given budget. "
-            "Use realistic estimates and label uncertain estimates as estimates. Respect venue capacity, event timing, "
-            "duration and other organiser answers when provided.",
-            {"event": event, "mastermind_plan": mastermind}
-        )
-        review = ask_agent(
-            "Devil's Advocate",
-            "You are Devil's Advocate, a strict independent reviewer. Look for budget arithmetic errors, schedule overlaps, "
-            "unrealistic assumptions, missing essentials and risks. Return JSON with keys: approved (boolean), "
-            "issues (array of strings), risk_level (low/medium/high), recommendations (array of strings). "
-            "Check that budget sums do not exceed the event budget. Do not approve merely to be agreeable.",
-            {"event": event, "plan": workhorse}
-        )
+
+def _finish_plan(event, mastermind, workhorse, review, revised):
+    budget_items = workhorse.get("budget", [])
+    try:
+        budget_total = round(sum(float(x.get("amount", 0)) for x in budget_items), 2)
+    except (TypeError, ValueError, AttributeError):
+        budget_total = None
+    local_checks = []
+    if budget_total is not None and budget_total > event["budget"]:
+        local_checks.append(f"Budget allocation exceeds the limit by \u20b9{budget_total-event['budget']:.2f}.")
+    if budget_total is not None and budget_total < event["budget"]:
+        local_checks.append(f"\u20b9{event['budget']-budget_total:.2f} remains unallocated.")
+    return {
+        "event": event, "mastermind": mastermind, "plan": workhorse, "review": review,
+        "revised": revised, "budget_total": budget_total, "local_checks": local_checks,
+        "model": MODEL
+    }
+
+
+MASTERMIND_INSTR = (
+    "You are Mastermind, the planning agent. Break the event into clear workstreams and dependencies. "
+    "Use the additional details supplied by the organiser. Clearly flag unknowns rather than inventing them. "
+    "Return JSON with keys: objectives (array), tasks (array of objects with id, task, owner, dependency). "
+    "Do not invent confirmed vendors or prices.")
+WORKHORSE_INSTR = (
+    "You are Workhorse, the execution agent. Create a practical event plan from the event brief and task breakdown. "
+    "Return JSON with keys: event_summary, schedule (array of objects with time, activity, duration, notes), "
+    "budget (array of objects with item, amount, reason), checklist (array of objects with task, when, priority), "
+    "assumptions (array). Budget amounts must be numeric INR. Ensure budget allocation does not exceed the given budget. "
+    "Use realistic estimates and label uncertain estimates as estimates. Respect venue capacity, event timing, "
+    "duration and other organiser answers when provided.")
+REVIEW_INSTR = (
+    "You are Devil's Advocate, a strict independent reviewer. Look for budget arithmetic errors, schedule overlaps, "
+    "unrealistic assumptions, missing essentials and risks. Return JSON with keys: approved (boolean), "
+    "issues (array of strings), risk_level (low/medium/high), recommendations (array of strings). "
+    "Check that budget sums do not exceed the event budget. Do not approve merely to be agreeable.")
+
+
+def plan_events(data):
+    """Generator that runs the agent pipeline and yields progress events (dicts).
+    Final event is {"type": "done", "result": {...}} or {"type": "error", "error": "...", "status": n}.
+    Each agent call runs inside a short-lived trace context (never held across a yield)."""
+    event, err = _event_from_plan_request(data)
+    if err:
+        yield {"type": "error", "error": err[0]["error"], "status": err[1]}
+        return
+    inherited = _current_trace.get()          # set when called through run_traced (/debug, share regenerate)
+    tr = inherited or Trace("plan", data)
+    own = inherited is None
+
+    def call(role, instr, payload):
+        token = _current_trace.set(tr)
+        try:
+            return ask_agent(role, instr, payload)
+        finally:
+            _current_trace.reset(token)
+
+    def timed(role, instr, payload):
+        t0 = time.perf_counter()
+        out = call(role, instr, payload)
+        return out, int((time.perf_counter() - t0) * 1000)
+
+    try:
+        yield {"type": "stage", "stage": "mastermind", "state": "start"}
+        mastermind, ms = timed("Mastermind", MASTERMIND_INSTR, {"event": event})
+        yield {"type": "stage", "stage": "mastermind", "state": "done", "ms": ms,
+               "summary": f"{len(mastermind.get('tasks') or [])} tasks \u00b7 {len(mastermind.get('objectives') or [])} objectives",
+               "items": [str(t.get("task", ""))[:90] for t in (mastermind.get("tasks") or [])[:5] if isinstance(t, dict)]}
+
+        yield {"type": "stage", "stage": "workhorse", "state": "start"}
+        workhorse, ms = timed("Workhorse", WORKHORSE_INSTR, {"event": event, "mastermind_plan": mastermind})
+        yield {"type": "stage", "stage": "workhorse", "state": "done", "ms": ms,
+               "summary": f"{len(workhorse.get('schedule') or [])} schedule slots \u00b7 {len(workhorse.get('budget') or [])} budget lines \u00b7 {len(workhorse.get('checklist') or [])} checklist items"}
+
+        yield {"type": "stage", "stage": "review", "state": "start"}
+        review, ms = timed("Devil's Advocate", REVIEW_INSTR, {"event": event, "plan": workhorse})
+        issues = review.get("issues") or []
+        needs_fix = (not review.get("approved", False)) or bool(issues)
+        yield {"type": "stage", "stage": "review", "state": "done", "ms": ms,
+               "summary": ("Approved" if not needs_fix else f"{len(issues)} issue{'s' if len(issues) != 1 else ''} found") + f" \u00b7 risk {review.get('risk_level', 'n/a')}",
+               "items": [str(x)[:110] for x in issues[:4]]}
+
         revised = False
-        if not review.get("approved", False) or review.get("issues"):
-            workhorse = ask_agent(
+        if needs_fix:
+            yield {"type": "stage", "stage": "revision", "state": "start"}
+            workhorse, ms = timed(
                 "Workhorse - revision",
                 "Revise your previous event plan using the review. Fix issues where possible. Preserve the required JSON schema: "
                 "event_summary, schedule, budget, checklist, assumptions. Return JSON only. Do not claim real-world verification.",
-                {"event": event, "previous_plan": workhorse, "review": review}
-            )
+                {"event": event, "previous_plan": workhorse, "review": review})
             revised = True
-            review = ask_agent(
+            yield {"type": "stage", "stage": "revision", "state": "done", "ms": ms, "summary": "Plan revised using the review feedback"}
+            yield {"type": "stage", "stage": "final", "state": "start"}
+            review, ms = timed(
                 "Devil's Advocate - final review",
                 "Recheck this revised event plan. Return JSON with approved (boolean), issues (array), "
                 "risk_level (low/medium/high), recommendations (array). Be strict.",
-                {"event": event, "revised_plan": workhorse}
-            )
+                {"event": event, "revised_plan": workhorse})
+            yield {"type": "stage", "stage": "final", "state": "done", "ms": ms,
+                   "summary": ("Approved" if review.get("approved") else "Needs attention") + f" \u00b7 risk {review.get('risk_level', 'n/a')}"}
+        else:
+            yield {"type": "stage", "stage": "revision", "state": "skipped", "summary": "Not needed \u2014 review passed"}
+            yield {"type": "stage", "stage": "final", "state": "skipped", "summary": "Not needed \u2014 review passed"}
 
-        budget_items = workhorse.get("budget", [])
-        try:
-            budget_total = round(sum(float(x.get("amount", 0)) for x in budget_items), 2)
-        except (TypeError, ValueError):
-            budget_total = None
-        local_checks = []
-        if budget_total is not None and budget_total > event["budget"]:
-            local_checks.append(f"Budget allocation exceeds the limit by ₹{budget_total-event['budget']:.2f}.")
-        if budget_total is not None and budget_total < event["budget"]:
-            local_checks.append(f"₹{event['budget']-budget_total:.2f} remains unallocated.")
-        return {
-            "event": event, "mastermind": mastermind, "plan": workhorse, "review": review,
-            "revised": revised, "budget_total": budget_total, "local_checks": local_checks,
-            "model": MODEL
-        }, 200
-    except requests.Timeout:
-        raise TimeoutError("The model request timed out. Try again.")
+        result = _finish_plan(event, mastermind, workhorse, review, revised)
+        if own:
+            tr.result = result
+            tr.finish()
+        yield {"type": "done", "result": result}
+    except requests.Timeout as e:
+        if own:
+            tr.fail(e); tr.finish()
+        yield {"type": "error", "error": "The model request timed out. Try again.", "status": 504}
+    except Exception as e:
+        if own:
+            tr.fail(e); tr.finish()
+        yield {"type": "error", "error": str(e), "status": 500}
+
+
+def do_plan(data):
+    """Non-streaming wrapper (used by /api/plan, /debug and share regeneration)."""
+    last = None
+    for ev in plan_events(data):
+        last = ev
+    if last and last["type"] == "done":
+        return last["result"], 200
+    if last:
+        if last["status"] == 504:
+            raise TimeoutError(last["error"])
+        return {"error": last["error"]}, last["status"]
+    return {"error": "No result."}, 500
 
 
 def run_traced(kind, fn, data, trace=None):
@@ -308,6 +389,80 @@ def clarify_event():
 @app.post("/api/plan")
 def create_plan():
     body, code, _ = run_traced("plan", do_plan, request.get_json(force=True, silent=True))
+    return jsonify(body), code
+
+
+@app.post("/api/plan/stream")
+def create_plan_stream():
+    """Newline-delimited JSON stream of orchestration progress, ending with a 'done' or 'error' event."""
+    data = request.get_json(force=True, silent=True)
+
+    def gen():
+        for ev in plan_events(data):
+            yield json.dumps(ev, ensure_ascii=False) + "\n"
+    return Response(stream_with_context(gen()), mimetype="application/x-ndjson",
+                    headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+
+
+ASK_INSTR = (
+    "You are the Event Plan Assistant for an organiser who already has a generated event plan. "
+    "The organiser sends a message that is either a QUESTION about the plan or a REQUEST to change/add things. "
+    "If it is only a question, answer it clearly from the plan and set changed=false. "
+    "If it asks to add, remove or change anything (budget, guests, date, venue, timing, items, activities, checklist), "
+    "apply it and return the COMPLETE updated plan in the same schema, with changed=true. "
+    "Return JSON with keys: reply (string, 1-4 short sentences saying what you answered or what you changed), "
+    "changed (boolean), event_updates (object, optional: any of budget, guests, event_date, location, notes that changed), "
+    "plan (object, only when changed: event_summary, schedule[{time,activity,duration,notes}], budget[{item,amount,reason}], "
+    "checklist[{task,when,priority}], assumptions[]). Budget amounts must be numeric INR and must not exceed the event budget. "
+    "Keep everything the organiser did not mention unchanged. Do not invent confirmed vendors or prices; label estimates.")
+
+
+def do_ask(data):
+    """Answer a question about a plan, or revise the plan. Returns (body, status)."""
+    if not isinstance(data, dict):
+        return {"error": "Body must be a JSON object."}, 400
+    msg = str(data.get("message") or "").strip()[:1000]
+    cur = data.get("data")
+    if not msg:
+        return {"error": "Type a question or a change first."}, 400
+    if not isinstance(cur, dict) or not isinstance(cur.get("plan"), dict) or not isinstance(cur.get("event"), dict):
+        return {"error": "There is no plan to update yet."}, 400
+    hist = [{"role": str(h.get("role"))[:10], "text": str(h.get("text"))[:400]}
+            for h in (data.get("history") or [])[-6:] if isinstance(h, dict)]
+    event, plan = cur["event"], cur["plan"]
+    try:
+        out = ask_agent("Plan Assistant", ASK_INSTR,
+                        {"event": event, "plan": plan, "recent_conversation": hist, "organiser_message": msg})
+        reply = str(out.get("reply") or "Done.")[:800]
+        new_plan = out.get("plan")
+        changed = bool(out.get("changed")) and isinstance(new_plan, dict) and bool(new_plan.get("schedule") or new_plan.get("budget") or new_plan.get("checklist"))
+        if not changed:
+            return {"reply": reply, "changed": False}, 200
+        ev = dict(event)
+        upd = out.get("event_updates") if isinstance(out.get("event_updates"), dict) else {}
+        try:
+            if upd.get("budget"): ev["budget"] = float(upd["budget"])
+            if upd.get("guests"): ev["guests"] = int(float(upd["guests"]))
+        except (TypeError, ValueError):
+            pass
+        for k, n in (("event_date", 40), ("location", 160), ("notes", 1200)):
+            if upd.get(k): ev[k] = str(upd[k])[:n]
+        if ev["budget"] <= 0 or ev["guests"] <= 0:
+            return {"reply": reply, "changed": False}, 200
+        merged = {k: new_plan.get(k, plan.get(k)) for k in ("event_summary", "schedule", "budget", "checklist", "assumptions")}
+        try:
+            review = ask_agent("Devil's Advocate - update check", REVIEW_INSTR, {"event": ev, "plan": merged})
+        except Exception:
+            review = cur.get("review") or {}
+        result = _finish_plan(ev, cur.get("mastermind") or {}, merged, review, True)
+        return {"reply": reply, "changed": True, "result": result}, 200
+    except requests.Timeout:
+        raise TimeoutError("The model request timed out. Try again.")
+
+
+@app.post("/api/plan/ask")
+def plan_ask():
+    body, code, _ = run_traced("ask", do_ask, request.get_json(force=True, silent=True))
     return jsonify(body), code
 
 
@@ -456,7 +611,7 @@ def share_page(token):
     if not row or (mode == "read" and not row["public"]):
         return render_template("share_missing.html", model=MODEL,
                                reason="private" if row else "missing"), 404
-    return render_template("share.html", model=MODEL, mode=mode, token=token)
+    return render_template("share.html", model=MODEL, mode=mode, token=token, actions=True)
 
 
 @app.get("/api/share/<token>")
@@ -465,6 +620,52 @@ def share_get(token):
     if not row or (mode == "read" and not row["public"]):
         return jsonify(error="This link isn't available."), 404
     return jsonify(share_json(row, mode))
+
+
+def _clean_plan_blob(data):
+    if not isinstance(data, dict) or not isinstance(data.get("plan"), dict) or not isinstance(data.get("event"), dict):
+        return None, "Nothing to share yet - generate a plan first."
+    clean = {k: data[k] for k in PLAN_KEYS if k in data}
+    try:
+        clean["event"] = event_from_brief({**clean["event"], "answers": clean["event"].get("additional_details")})
+    except ValueError as e:
+        return None, str(e)
+    clean["stale"] = False
+    if len(json.dumps(clean, ensure_ascii=False)) > 400_000:
+        return None, "Plan is too large to share."
+    return clean, None
+
+
+@app.put("/api/share/<token>/plan")
+def share_replace_plan(token):
+    """Owner updated the plan (e.g. via Ask/Update): keep the shared copy in sync."""
+    row, err = _need_write(token)
+    if err: return err
+    body = request.get_json(silent=True)
+    clean, e = _clean_plan_blob(body.get("data") if isinstance(body, dict) else None)
+    if e:
+        return jsonify(error=e), 400
+    _update(row["id"], data=json.dumps(clean, ensure_ascii=False))
+    return jsonify(share_json(find_share(token)[0], "write"))
+
+
+@app.post("/api/share/<token>/ask")
+def share_ask(token):
+    """Ask/Update on a shared page with write access; the stored plan is updated too."""
+    row, err = _need_write(token)
+    if err: return err
+    body = request.get_json(silent=True) or {}
+    cur = json.loads(row["data"])
+    out, code, _ = run_traced("share-ask", do_ask, {"message": body.get("message"), "history": body.get("history"), "data": cur})
+    if code != 200:
+        return jsonify(out), code
+    if out.get("changed"):
+        clean, e = _clean_plan_blob(out["result"])
+        if e:
+            return jsonify(error=e), 400
+        _update(row["id"], data=json.dumps(clean, ensure_ascii=False))
+        out["result"] = clean
+    return jsonify(out)
 
 
 @app.post("/api/share")
@@ -478,15 +679,10 @@ def share_create():
     data = body.get("data") if isinstance(body, dict) else None
     if not isinstance(data, dict) or not isinstance(data.get("plan"), dict) or not isinstance(data.get("event"), dict):
         return jsonify(error="Nothing to share yet - generate a plan first."), 400
-    clean = {k: data[k] for k in PLAN_KEYS if k in data}
-    try:
-        clean["event"] = event_from_brief({**clean["event"], "answers": clean["event"].get("additional_details")})
-    except ValueError as e:
-        return jsonify(error=str(e)), 400
-    clean["stale"] = False
+    clean, err = _clean_plan_blob(data)
+    if err:
+        return jsonify(error=err), 400
     blob = json.dumps(clean, ensure_ascii=False)
-    if len(blob) > 400_000:
-        return jsonify(error="Plan is too large to share."), 400
     rt, wt = str(uuid.uuid4()), str(uuid.uuid4())
     with closing(db()) as c:
         c.execute("INSERT INTO shares(read_token,write_token,public,data,created,updated) VALUES(?,?,0,?,?,?)",

@@ -1,4 +1,19 @@
 <header class="top">
   <a class="brand" href="/" aria-label="Agent Trio home"><span class="mark">✦</span><span><b>AGENT TRIO</b><small>AI EVENT PLANNER</small></span></a>
-  <div class="top-right"><div id="accentPicker" class="swatches" role="radiogroup" aria-label="Accent colour"></div><span class="model">Model · {{ model }}</span><button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme"><span id="themeIcon">☼</span></button></div>
+  <div class="top-right">
+    <div id="accentPicker" class="swatches" role="radiogroup" aria-label="Accent colour"></div>
+    {% if actions %}
+    {% if mode|default('write') != 'read' %}
+    <div class="menu-wrap">
+      <button id="shareBtn" class="hbtn outline" type="button" aria-haspopup="true" aria-expanded="false" disabled>Share <span class="arr">↗</span></button>
+      <div id="shareMenu" class="menu hidden" role="menu" aria-label="Share options"></div>
+    </div>
+    {% endif %}
+    <div class="menu-wrap">
+      <button id="exportBtn" class="hbtn primary" type="button" aria-haspopup="true" aria-expanded="false" disabled>Export <span class="arr">↗</span></button>
+      <div id="exportMenu" class="menu hidden" role="menu" aria-label="Export options"></div>
+    </div>
+    {% endif %}
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme"><span id="themeIcon">☼</span></button>
+  </div>
 </header>

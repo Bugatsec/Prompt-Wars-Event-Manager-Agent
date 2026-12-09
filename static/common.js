@@ -10,12 +10,22 @@ const stages = [
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function money(v) { return '₹' + Number(v || 0).toLocaleString('en-IN', {maximumFractionDigits:2}); }
 function listEntries(items, fn) { return (items || []).map(fn).join('') || '<p class="privacy">No items returned.</p>'; }
+function prettyDate(v) {
+  try { const d = new Date(String(v) + 'T00:00:00'); if (!isNaN(d)) return d.toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long', year:'numeric'}); } catch (e) {}
+  return v || 'Date TBD';
+}
 function render(d) {
   const p=d.plan||{}, rev=d.review||{}, ev=d.event||{};
   document.querySelector('#resultTitle').textContent=ev.event_type+' plan';
+  document.title=(ev.event_type||'Event')+' plan — Agent Trio';
+  const loc = ev.location && ev.location !== 'Not specified' ? ev.location : '';
+  document.querySelector('#eventMeta').innerHTML=[`<span>📅 ${esc(prettyDate(ev.event_date))}</span>`, loc ? `<span>📍 ${esc(loc)}</span>` : '', `<span>👥 ${Number(ev.guests).toLocaleString('en-IN')} guests</span>`].filter(Boolean).join('');
+  document.querySelector('#eventSummary').textContent=p.event_summary||'';
+  document.querySelector('#eventSummary').classList.toggle('hidden', !p.event_summary);
   const risk=String(rev.risk_level||'').toLowerCase(), riskCls=['low','medium','high'].includes(risk)?risk:'na';
   document.querySelector('#status').innerHTML=`<span class="badge ${rev.approved?'ok':'warn'}">${rev.approved?'Review approved':'Needs attention'}</span><span class="badge ${riskCls}">Risk: ${esc(rev.risk_level||'Not rated')}</span> ${d.revised?'Workhorse revised the plan after review.':'No revision cycle was needed.'}`;
-  document.querySelector('#summary').innerHTML=`<div class="metric"><small>GUESTS</small><b>${Number(ev.guests).toLocaleString('en-IN')}</b></div><div class="metric"><small>TOTAL BUDGET</small><b>${money(ev.budget)}</b></div><div class="metric"><small>ALLOCATED</small><b>${money(d.budget_total)}</b></div>`;
+  const perHead = ev.guests > 0 && d.budget_total != null ? d.budget_total / ev.guests : null;
+  document.querySelector('#summary').innerHTML=`<div class="metric"><small>GUESTS</small><b>${Number(ev.guests).toLocaleString('en-IN')}</b></div><div class="metric"><small>TOTAL BUDGET</small><b>${money(ev.budget)}</b></div><div class="metric"><small>ALLOCATED</small><b>${money(d.budget_total)}</b></div><div class="metric"><small>PER GUEST</small><b>${perHead == null ? '—' : money(Math.round(perHead))}</b></div>`;
   document.querySelector('#schedule').innerHTML=timelineHtml(p.schedule);
   document.querySelector('#budget').innerHTML=listEntries(p.budget,x=>`<div class="entry"><span class="money">${money(x.amount)}</span><b>${esc(x.item)}</b><small>${esc(x.reason||'')}</small></div>`);
   document.querySelector('#budgetTotal').textContent='Allocated: '+money(d.budget_total);
@@ -44,22 +54,6 @@ function downloadFile(name, content, type) {
   const blob = new Blob([content], {type}); const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
 }
-document.querySelector('#exportBtn').addEventListener('click', () => {
-  if (!planData) return;
-  const format = document.querySelector('#exportFormat').value;
-  const md = reportMarkdown(planData);
-  const safeName = (planData.event?.event_type || 'event-plan').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'event-plan';
-  if (format === 'md') downloadFile(`${safeName}.md`, md, 'text/markdown;charset=utf-8');
-  else if (format === 'html' || format === 'doc') {
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Event plan</title><style>body{font:15px Arial;max-width:850px;margin:40px auto;line-height:1.6;color:#222}h1,h2{color:#26351d}li{margin:6px 0}</style></head><body><pre style="white-space:pre-wrap;font:inherit">${esc(md)}</pre></body></html>`;
-    downloadFile(`${safeName}.${format}`, html, format === 'doc' ? 'application/msword' : 'text/html;charset=utf-8');
-  } else if (format === 'pdf') {
-    const w = window.open('', '_blank');
-    if (!w) { alert('Allow pop-ups to create the PDF print view.'); return; }
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Event plan</title><style>body{font:14px Arial;max-width:850px;margin:35px auto;line-height:1.55;color:#222}h1,h2{color:#26351d}pre{white-space:pre-wrap;font:inherit}@media print{body{margin:15mm}}</style></head><body><pre>${esc(md)}</pre><script>window.onload=()=>window.print()<\/script></body></html>`);
-    w.document.close();
-  }
-});
 const themeToggle = document.querySelector('#themeToggle');
 function setTheme(theme) {
   document.documentElement.classList.add('theme-changing');
@@ -69,7 +63,6 @@ function setTheme(theme) {
   setTimeout(() => document.documentElement.classList.remove('theme-changing'), 650);
 }
 themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-document.querySelector('#exportFormat').addEventListener('change', e => { document.querySelector('#exportBtn').textContent = e.target.value === 'pdf' ? 'Create PDF ↗' : 'Export ↗'; });
 // ---- accent picker
 const ACCENTS = [['Lime','#9dd42e'],['Neon','#39ff14'],['Mint','#3ef0a0'],['Cyan','#22d3ee'],['Violet','#a78bfa'],['Amber','#ffb020'],['Coral','#ff6b6b'],['Pink','#ff5fa2']];
 function applyAccent(hex, save = true) {
@@ -175,58 +168,4 @@ function confetti() {
     ps.forEach(p => { p.vy += .35; p.x += p.vx; p.y += p.vy; p.r += .2; ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - f / 110); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); });
     if (++f < 110) requestAnimationFrame(tick); else cv.remove();
   })();
-}
-
-// ---- copy / edit buttons
-document.querySelector('#copyBtn').addEventListener('click', async e => {
-  if (!planData) return; const b = e.currentTarget, t = b.textContent;
-  try { await navigator.clipboard.writeText(reportMarkdown(planData)); b.textContent = 'Copied ✓'; } catch (err) { b.textContent = 'Copy failed'; }
-  setTimeout(() => b.textContent = t, 1600);
-});
-
-// ================= sharing UI (used by the main page modal and the share page) =================
-const shareUrl = t => `${location.origin}/share/${t}`;
-async function shareApi(token, path, method, body) {
-  const r = await fetch(`/api/share/${token}${path}`, {method, headers:{'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined});
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
-async function copyText(text, btn) {
-  const t = btn.textContent;
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied ✓'; }
-  catch (e) { const i = btn.closest('.link-row').querySelector('input'); i.select(); btn.textContent = 'Press Ctrl+C'; }
-  setTimeout(() => btn.textContent = t, 1500);
-}
-// st = {read_token, write_token, public}; cb = {onRotate(newState), onStop()}
-function renderSharePanel(host, st, cb = {}) {
-  const pub = !!st.public;
-  host.innerHTML = `
-    <div class="perm">
-      <div class="perm-head"><b>Write access</b><span class="badge ok">view + edit brief</span></div>
-      <p class="privacy">Anyone with this link can see the plan <b>and edit the brief</b>, then regenerate it. Share it only with people you trust.</p>
-      <div class="link-row"><input readonly value="${esc(shareUrl(st.write_token))}"><button type="button" class="secondary" data-copy="write">Copy</button></div>
-    </div>
-    <div class="perm">
-      <div class="perm-head"><b>Read access</b><span class="badge na">view + export only</span>
-        <label class="switch"><input type="checkbox" id="pubToggle" ${pub ? 'checked' : ''}><i></i><span>Make public</span></label></div>
-      <p class="privacy" id="pubHelp">${pub ? 'Public: anyone with this link can view and export the plan. They cannot edit anything.' : 'Not public yet. Turn on <b>Make public</b> to let anyone with the link view and export the plan (no editing).'}</p>
-      <div class="link-row ${pub ? '' : 'off'}"><input readonly value="${esc(shareUrl(st.read_token))}"><button type="button" class="secondary" data-copy="read" ${pub ? '' : 'disabled'}>Copy</button></div>
-    </div>
-    <div class="share-actions"><button type="button" class="secondary" id="rotateBtn">↻ Reset links</button><button type="button" class="secondary danger" id="stopBtn">Stop sharing</button><span class="privacy" id="shareMsg"></span></div>`;
-  const msg = t => host.querySelector('#shareMsg').textContent = t || '';
-  host.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(shareUrl(b.dataset.copy === 'write' ? st.write_token : st.read_token), b));
-  host.querySelector('#pubToggle').onchange = async e => {
-    try { const r = await shareApi(st.write_token, '/public', 'PUT', {public: e.target.checked}); st.public = r.public; renderSharePanel(host, st, cb); }
-    catch (err) { e.target.checked = !e.target.checked; msg(err.message); }
-  };
-  host.querySelector('#rotateBtn').onclick = async () => {
-    if (!confirm('Reset both links? The current links will stop working.')) return;
-    try { const r = await shareApi(st.write_token, '/rotate', 'POST'); Object.assign(st, r); renderSharePanel(host, st, cb); cb.onRotate && cb.onRotate(st); }
-    catch (err) { msg(err.message); }
-  };
-  host.querySelector('#stopBtn').onclick = async () => {
-    if (!confirm('Stop sharing? Both links will stop working permanently.')) return;
-    try { await shareApi(st.write_token, '', 'DELETE'); cb.onStop && cb.onStop(); } catch (err) { msg(err.message); }
-  };
 }

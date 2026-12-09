@@ -16,7 +16,7 @@ function apply(share) {
   SHARE = share; planData = share.data; checksState = share.checks || {}; lastUpdated = share.updated;
   document.querySelector('#staleNote').classList.toggle('hidden', !share.data.stale);
   render(planData);
-  results.classList.remove('hidden');
+  results.classList.remove('hidden'); setActionsEnabled(true); showAskFab(MODE === 'write');
   if (MODE === 'write') { buildBriefForm(); renderSharePanel(document.querySelector('#sharePanel'), share, {
     onRotate: st => { location.href = shareUrl(st.write_token); }, onStop: () => { location.href = '/'; } }); }
 }
@@ -74,3 +74,17 @@ if (MODE === 'read') setInterval(async () => {
   try { const s = await shareApi(TOKEN, '', 'GET'); if (s.updated !== lastUpdated) apply(s); }
   catch (e) { results.classList.add('hidden'); showError('This link is no longer available (sharing was stopped or made private).'); }
 }, 30000);
+
+// ---------- header menus + ask/update (write link only)
+initExportMenu(); initCopyButton();
+if (MODE === 'write') {
+  initShareMenu({
+    ensure: async () => SHARE,
+    changed: st => { location.href = shareUrl(st.write_token); },
+    stopped: () => { location.href = '/'; }
+  });
+  initAsk({
+    async send(message, history) { return shareApi(TOKEN, '/ask', 'POST', {message, history}); },
+    apply(result) { SHARE.data = result; planData = result; document.querySelector('#staleNote').classList.add('hidden'); render(result); }
+  });
+}
