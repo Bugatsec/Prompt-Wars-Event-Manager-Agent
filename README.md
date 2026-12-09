@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Agent Trio logo" width="96" style="border-radius: 22px;" />
+</p>
+
 <h1 align="center">Agent Trio — Event Planner</h1>
 
 <p align="center">
@@ -193,10 +197,13 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 ├── README.md
 ├── assets/
 │   ├── banner.png                    # Project banner (PromptWars × Syntax Squad)
+│   ├── logo.png                      # App logo (also used as favicon)
 │   ├── event-details-page.png        # Screenshot: event brief wizard
 │   ├── orchestration-page.png        # Screenshot: live orchestration view
 │   └── plan-ready-page.png           # Screenshot: finished plan / results
 ├── static/
+│   ├── logo.png           # Header logo
+│   ├── favicon.png        # Browser favicon / apple-touch-icon
 │   ├── style.css          # OLED dark + light themes, animations
 │   ├── app.js             # Wizard + intake flow
 │   ├── plan.js            # Orchestration + results UI
