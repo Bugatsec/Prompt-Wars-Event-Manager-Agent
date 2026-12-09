@@ -14,12 +14,18 @@ function prettyDate(v) {
   try { const d = new Date(String(v) + 'T00:00:00'); if (!isNaN(d)) return d.toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long', year:'numeric'}); } catch (e) {}
   return v || 'Date TBD';
 }
+function daysToGo(v) {
+  const d = new Date(String(v) + 'T00:00:00'); if (isNaN(d)) return null;
+  const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((d - t) / 86400000);
+}
+function goLabel(n) { return n == null ? '' : n > 1 ? `${n} days to go` : n === 1 ? 'Tomorrow' : n === 0 ? 'Today' : `${-n} day${n === -1 ? '' : 's'} ago`; }
+const PRI = p => ['high', 'medium', 'low'].includes(String(p).toLowerCase()) ? String(p).toLowerCase() : 'medium';
 function render(d) {
   const p=d.plan||{}, rev=d.review||{}, ev=d.event||{};
   document.querySelector('#resultTitle').textContent=ev.event_type+' plan';
   document.title=(ev.event_type||'Event')+' plan — Agent Trio';
   const loc = ev.location && ev.location !== 'Not specified' ? ev.location : '';
-  document.querySelector('#eventMeta').innerHTML=[`<span>📅 ${esc(prettyDate(ev.event_date))}</span>`, loc ? `<span>📍 ${esc(loc)}</span>` : '', `<span>👥 ${Number(ev.guests).toLocaleString('en-IN')} guests</span>`].filter(Boolean).join('');
+  document.querySelector('#eventMeta').innerHTML=[`<span>📅 ${esc(prettyDate(ev.event_date))}</span>`, loc ? `<span>📍 ${esc(loc)}</span>` : '', `<span>👥 ${Number(ev.guests).toLocaleString('en-IN')} guests</span>`, goLabel(daysToGo(ev.event_date)) ? `<span class="cd">⏳ ${esc(goLabel(daysToGo(ev.event_date)))}</span>` : ''].filter(Boolean).join('');
   document.querySelector('#eventSummary').textContent=p.event_summary||'';
   document.querySelector('#eventSummary').classList.toggle('hidden', !p.event_summary);
   const risk=String(rev.risk_level||'').toLowerCase(), riskCls=['low','medium','high'].includes(risk)?risk:'na';
@@ -27,32 +33,19 @@ function render(d) {
   const perHead = ev.guests > 0 && d.budget_total != null ? d.budget_total / ev.guests : null;
   document.querySelector('#summary').innerHTML=`<div class="metric"><small>GUESTS</small><b>${Number(ev.guests).toLocaleString('en-IN')}</b></div><div class="metric"><small>TOTAL BUDGET</small><b>${money(ev.budget)}</b></div><div class="metric"><small>ALLOCATED</small><b>${money(d.budget_total)}</b></div><div class="metric"><small>PER GUEST</small><b>${perHead == null ? '—' : money(Math.round(perHead))}</b></div>`;
   document.querySelector('#schedule').innerHTML=timelineHtml(p.schedule);
-  document.querySelector('#budget').innerHTML=listEntries(p.budget,x=>`<div class="entry"><span class="money">${money(x.amount)}</span><b>${esc(x.item)}</b><small>${esc(x.reason||'')}</small></div>`);
+  const bTotal=(p.budget||[]).reduce((a,x)=>a+(Number(x.amount)||0),0)||1;
+  document.querySelector('#budget').innerHTML=listEntries(p.budget,x=>{const pct=Math.round((Number(x.amount)||0)/bTotal*100);return `<div class="entry"><span class="money">${money(x.amount)}</span><b>${esc(x.item)}</b><div class="mbar" title="${pct}% of allocated"><i style="width:${pct}%"></i></div><div class="meta-row"><span class="pill">${pct}%</span>${x.category?`<span class="pill cat">${esc(x.category)}</span>`:''}${x.estimate?'<span class="pill est">estimate</span>':''}</div><small>${esc(x.reason||'')}</small></div>`;});
   document.querySelector('#budgetTotal').textContent='Allocated: '+money(d.budget_total);
   drawDonut(p.budget, ev.budget);
   document.querySelector('#budgetChecks').innerHTML=(d.local_checks||[]).map(x=>`<p class="privacy">${esc(x)}</p>`).join('');
-  document.querySelector('#checklist').innerHTML=listEntries(p.checklist,x=>`<label class="check"><input type="checkbox" data-task="${esc(x.task)}"><span><b>${esc(x.task)}</b><small>${esc(x.when||'')} · ${esc(x.priority||'normal')} priority</small></span></label>`);
+  document.querySelector('#checklist').innerHTML=listEntries(p.checklist,x=>`<label class="check" data-pri="${PRI(x.priority)}"><input type="checkbox" data-task="${esc(x.task)}"><span><b>${esc(x.task)}</b><small><span class="pill ${PRI(x.priority)}">${PRI(x.priority)}</span> ${esc(x.when||'')}${x.owner?` · ${esc(x.owner)}`:''}${x.task_ref?` · ${esc(x.task_ref)}`:''}</small></span></label>`);
   wireChecklist(d);
-  document.querySelector('#tasks').innerHTML=listEntries((d.mastermind||{}).tasks,x=>`<div class="entry"><b>${esc(x.id||'Task')} · ${esc(x.task)}</b><small>Owner: ${esc(x.owner||'TBD')} · Dependency: ${esc(x.dependency||'None')}</small></div>`);
-  document.querySelector('#review').innerHTML=`<p class="tag">Issues</p>${listEntries(rev.issues,x=>`<div class="entry">${esc(x)}</div>`)}<p class="tag">Recommendations</p>${listEntries(rev.recommendations,x=>`<div class="entry">${esc(x)}</div>`)}`;
+  const mm=d.mastermind||{};
+  document.querySelector('#tasks').innerHTML=listEntries(mm.tasks,x=>`<div class="entry"><b>${esc(x.id||'Task')} · ${esc(x.task)}</b>${x.workstream||x.due?`<div class="meta-row">${x.workstream?`<span class="pill cat">${esc(x.workstream)}</span>`:''}${x.due?`<span class="pill">${esc(x.due)}</span>`:''}</div>`:''}<small>Owner: ${esc(x.owner||'TBD')} · Depends on: ${esc(x.dependency||'None')}</small></div>`)
+    +((mm.risks||[]).length?`<p class="tag">Risks flagged</p>${(mm.risks).map(x=>`<div class="entry issue">${esc(x)}</div>`).join('')}`:'')
+    +((mm.open_questions||[]).length?`<p class="tag">Open questions</p>${(mm.open_questions).map(x=>`<div class="entry">${esc(x)}</div>`).join('')}`:'');
+  document.querySelector('#review').innerHTML=`<p class="tag">Issues</p>${listEntries(rev.issues,x=>String(x).startsWith('Automated check:')?`<div class="entry issue"><span class="pill">auto-check</span> ${esc(String(x).slice(16).trim())}</div>`:`<div class="entry issue">${esc(x)}</div>`)}<p class="tag">Recommendations</p>${listEntries(rev.recommendations,x=>`<div class="entry rec">${esc(x)}</div>`)}`;
   document.querySelector('#assumptions').innerHTML=listEntries(p.assumptions,x=>`<div class="entry">${esc(x)}</div>`);
-}
-function reportMarkdown(d) {
-  const p=d.plan||{}, e=d.event||{}, r=d.review||{};
-  const lines=[`# ${e.event_type || 'Event'} plan`,'',`- **Date:** ${e.event_date || 'TBD'}`,`- **Guests:** ${e.guests ?? 'TBD'}`,`- **Budget:** ${money(e.budget)}`,`- **Location:** ${e.location || 'Not specified'}`,'',`## Event summary`,p.event_summary || 'Not provided','','## Schedule'];
-  (p.schedule||[]).forEach(x=>lines.push(`- **${x.time||'Time TBD'} — ${x.activity||'Activity'}** (${x.duration||'Duration TBD'}): ${x.notes||''}`));
-  lines.push('','## Budget'); (p.budget||[]).forEach(x=>lines.push(`- **${x.item||'Item'}:** ${money(x.amount)} — ${x.reason||''}`));
-  lines.push('',`**Allocated total:** ${money(d.budget_total)}`,'','## Action checklist'); (p.checklist||[]).forEach(x=>lines.push(`- [ ] ${x.task} — ${x.when||''} (${x.priority||'normal'} priority)`));
-  lines.push('','## Task breakdown'); ((d.mastermind||{}).tasks||[]).forEach(x=>lines.push(`- ${x.id||'Task'}: ${x.task} | Owner: ${x.owner||'TBD'} | Dependency: ${x.dependency||'None'}`));
-  lines.push('','## Review',`- **Approved:** ${r.approved ? 'Yes' : 'Needs attention'}`,`- **Risk:** ${r.risk_level||'Not rated'}`,'','### Issues'); (r.issues||[]).forEach(x=>lines.push(`- ${x}`));
-  lines.push('','### Recommendations'); (r.recommendations||[]).forEach(x=>lines.push(`- ${x}`));
-  lines.push('','## Assumptions'); (p.assumptions||[]).forEach(x=>lines.push(`- ${x}`));
-  lines.push('','---','AI-generated estimates; independently verify suppliers, prices, availability and venue requirements.');
-  return lines.join('\n');
-}
-function downloadFile(name, content, type) {
-  const blob = new Blob([content], {type}); const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
 }
 const themeToggle = document.querySelector('#themeToggle');
 function setTheme(theme) {
@@ -116,7 +109,7 @@ function timelineHtml(items) {
   return items.map((x, i) => {
     const cur = spans[i], prev = spans[i - 1];
     const overlap = cur && prev && prev.e != null && prev.e > cur.s && prev.s <= cur.s;
-    return `<div class="tl ${overlap ? 'warn' : ''}"><div class="t">${esc(x.time || 'Time TBD')}${x.duration ? `<span class="dur">${esc(x.duration)}</span>` : ''}</div><b>${esc(x.activity || 'Activity')}</b>${x.notes ? `<small>${esc(x.notes)}</small>` : ''}${overlap ? '<div class="overlap">⚠ Overlaps with the previous item</div>' : ''}</div>`;
+    return `<div class="tl ${overlap ? 'warn' : ''}"><div class="t">${esc(x.time || 'Time TBD')}${x.duration ? `<span class="dur">${esc(x.duration)}</span>` : ''}${x.category ? `<span class="pill cat">${esc(x.category)}</span>` : ''}</div><b>${esc(x.activity || 'Activity')}</b>${x.notes ? `<small>${esc(x.notes)}</small>` : ''}${overlap ? '<div class="overlap">⚠ Overlaps with the previous item</div>' : ''}</div>`;
   }).join('');
 }
 
@@ -137,6 +130,17 @@ function drawDonut(items, budget) {
   requestAnimationFrame(() => requestAnimationFrame(() => host.querySelectorAll('circle[data-len]').forEach(c => c.setAttribute('stroke-dasharray', `${c.dataset.len} ${c.dataset.c - c.dataset.len}`))));
 }
 
+// ---- checklist filter chips (All / High priority / Pending)
+let checkFilter = 'all';
+function applyCheckFilter() {
+  document.querySelectorAll('#checklist .check').forEach(l => {
+    const done = l.querySelector('input').checked, hi = l.dataset.pri === 'high';
+    l.classList.toggle('hidden', (checkFilter === 'high' && !hi) || (checkFilter === 'pending' && done));
+  });
+  document.querySelectorAll('#checkFilter .chip').forEach(c => c.classList.toggle('on', c.dataset.f === checkFilter));
+}
+document.querySelector('#checkFilter')?.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { checkFilter = b.dataset.f; applyCheckFilter(); } });
+
 // ---- checklist progress (saved per event in localStorage)
 function wireChecklist(d) {
   const ev = d.event || {}, key = 'trio:checks:' + [ev.event_type, ev.event_date].join('|');
@@ -146,6 +150,7 @@ function wireChecklist(d) {
   const bar = document.querySelector('#checkProgress');
   function update(persist) {
     const done = boxes.filter(b => b.checked).length;
+    setTimeout(applyCheckFilter, 0);
     boxes.forEach(b => b.closest('.check').classList.toggle('done', b.checked));
     bar.innerHTML = boxes.length ? `<span>${done}/${boxes.length} done</span><div class="bar"><i style="width:${done / boxes.length * 100}%"></i></div>` : '';
     if (persist) { const o = {}; boxes.forEach(b => { if (b.checked) o[b.dataset.task] = 1; });

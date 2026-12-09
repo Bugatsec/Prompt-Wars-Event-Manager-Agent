@@ -1,19 +1,31 @@
+{% macro tools(key, label) -%}
+<div class="sec-tools"><label class="sel" title="Select {{ label }}"><input type="checkbox" data-sel="{{ key }}" aria-label="Select {{ label }}"><i></i></label><div class="menu-wrap"><button type="button" class="mini-btn" data-export-btn="{{ key }}" aria-haspopup="true" aria-expanded="false">Export <span class="arr">↗</span></button><div class="menu hidden" data-export-menu="{{ key }}" role="menu" aria-label="Export {{ label }}"></div></div></div>
+{%- endmacro %}
+{% macro treerow(key, sec, label) -%}
+<div class="ft-row"><label class="sel sm" title="Select {{ label }}"><input type="checkbox" data-sel="{{ key }}" aria-label="Select {{ label }}"><i></i></label><a href="#{{ sec }}" data-sec="{{ sec }}"><i class="ft-file"></i>{{ label }}</a></div>
+{%- endmacro %}
 <section id="results" class="results hidden">
   <div class="plan-layout">
   <aside class="filetree" id="subnav" aria-label="Plan sections">
     <div class="ft-root"><svg viewBox="0 0 16 16" width="15" height="15"><path fill="currentColor" d="M1.75 2A1.75 1.75 0 0 0 0 3.75v8.5C0 13.22.78 14 1.75 14h12.5c.97 0 1.75-.78 1.75-1.75v-6.5A1.75 1.75 0 0 0 14.25 4H8.1L6.7 2.3A1.75 1.75 0 0 0 5.4 2z"/></svg><span id="ftName">event-plan</span></div>
-    <a href="#overview" data-sec="overview"><i class="ft-file"></i>overview.md</a>
-    <a href="#schedule-sec" data-sec="schedule-sec"><i class="ft-file"></i>schedule.md</a>
-    <a href="#budget-sec" data-sec="budget-sec"><i class="ft-file"></i>budget.md</a>
-    <a href="#checklist-sec" data-sec="checklist-sec"><i class="ft-file"></i>checklist.md</a>
-    <a href="#tasks-sec" data-sec="tasks-sec"><i class="ft-file"></i>tasks.md</a>
-    <a href="#review-sec" data-sec="review-sec"><i class="ft-file"></i>review.md</a>
-    <a href="#assumptions-sec" data-sec="assumptions-sec"><i class="ft-file"></i>assumptions.md</a>
+    {{ treerow('overview', 'overview', 'overview.md') }}
+    {{ treerow('schedule', 'schedule-sec', 'schedule.md') }}
+    {{ treerow('budget', 'budget-sec', 'budget.md') }}
+    {{ treerow('checklist', 'checklist-sec', 'checklist.md') }}
+    {{ treerow('tasks', 'tasks-sec', 'tasks.md') }}
+    {{ treerow('review', 'review-sec', 'review.md') }}
+    {{ treerow('assumptions', 'assumptions-sec', 'assumptions.md') }}
   </aside>
   <div class="plan-main">
+  <div class="selbar" id="selbar" role="toolbar" aria-label="Select sections to export">
+    <label class="selall"><span class="sel"><input type="checkbox" id="selAll" aria-label="Select all sections"><i></i></span><span>Select all</span></label>
+    <span class="selcount" id="selCount" aria-live="polite">0 of 7 selected</span>
+    <div class="menu-wrap sel-export"><button type="button" class="mini-btn accent" id="selExportBtn" aria-haspopup="true" aria-expanded="false" disabled>Export selected <span class="arr">↗</span></button><div class="menu hidden" id="selExportMenu" data-export-menu="__selected" role="menu" aria-label="Export selected sections"></div></div>
+  </div>
   <div class="panel plan-hero" id="overview">
+    <div class="sec-bar"><span class="step">YOUR EVENT PLAN</span>{{ tools('overview', 'Overview') }}</div>
     <div class="plan-hero-top">
-      <div class="plan-title"><span class="step">YOUR EVENT PLAN</span><h2 id="resultTitle">Your plan</h2><p id="eventMeta" class="event-meta"></p></div>
+      <div class="plan-title"><h2 id="resultTitle">Your plan</h2><p id="eventMeta" class="event-meta"></p></div>
       <div class="plan-tools">
         <button id="copyBtn" class="secondary tool" type="button">⧉ Copy</button>
         {% if not shared %}<button id="editBtn" class="secondary tool" type="button">✎ Edit brief</button>{% endif %}
@@ -25,15 +37,15 @@
     <div class="summary-grid" id="summary"></div>
   </div>
   <div class="result-grid">
-    <div class="panel result-panel" id="schedule-sec"><span class="step">THE SCHEDULE</span><h3>Event timeline</h3><div id="schedule" class="timeline"></div></div>
-    <div class="panel result-panel" id="budget-sec"><span class="step">THE MONEY</span><h3>Budget breakdown</h3><div id="budgetChart" class="donut-wrap"></div><div id="budget"></div><div id="budgetTotal" class="total"></div><div id="budgetChecks"></div></div>
+    <div class="panel result-panel" id="schedule-sec"><div class="sec-bar"><span class="step">THE SCHEDULE</span>{{ tools('schedule', 'Schedule') }}</div><h3>Event timeline</h3><div id="schedule" class="timeline"></div></div>
+    <div class="panel result-panel" id="budget-sec"><div class="sec-bar"><span class="step">THE MONEY</span>{{ tools('budget', 'Budget') }}</div><h3>Budget breakdown</h3><div id="budgetChart" class="donut-wrap"></div><div id="budget"></div><div id="budgetTotal" class="total"></div><div id="budgetChecks"></div></div>
   </div>
-  <div class="panel result-panel" id="checklist-sec"><span class="step">GET IT DONE</span><h3>Action checklist</h3><div id="checkProgress" class="check-progress"></div><div id="checklist" class="checklist-grid"></div></div>
+  <div class="panel result-panel" id="checklist-sec"><div class="sec-bar"><span class="step">GET IT DONE</span>{{ tools('checklist', 'Checklist') }}</div><h3>Action checklist</h3><div id="checkProgress" class="check-progress"></div><div id="checkFilter" class="check-filter" role="group" aria-label="Filter checklist"><button type="button" class="chip on" data-f="all">All</button><button type="button" class="chip" data-f="high">High priority</button><button type="button" class="chip" data-f="pending">Pending</button></div><div id="checklist" class="checklist-grid"></div></div>
   <div class="result-grid">
-    <div class="panel result-panel" id="tasks-sec"><span class="step">MASTERMIND</span><h3>Task breakdown</h3><div id="tasks"></div></div>
-    <div class="panel result-panel" id="review-sec"><span class="step">DEVIL'S ADVOCATE</span><h3>Review &amp; risks</h3><div id="review"></div></div>
+    <div class="panel result-panel" id="tasks-sec"><div class="sec-bar"><span class="step">MASTERMIND</span>{{ tools('tasks', 'Task breakdown') }}</div><h3>Task breakdown</h3><div id="tasks"></div></div>
+    <div class="panel result-panel" id="review-sec"><div class="sec-bar"><span class="step">DEVIL'S ADVOCATE</span>{{ tools('review', 'Review') }}</div><h3>Review &amp; risks</h3><div id="review"></div></div>
   </div>
-  <div class="panel result-panel" id="assumptions-sec"><span class="step">ASSUMPTIONS</span><div id="assumptions"></div></div>
+  <div class="panel result-panel" id="assumptions-sec"><div class="sec-bar"><span class="step">ASSUMPTIONS</span>{{ tools('assumptions', 'Assumptions') }}</div><div id="assumptions"></div></div>
   </div></div>
   <p class="disclaimer">AI-generated plan. Prices, availability, venue rules and local requirements have not been independently verified. Confirm details with suppliers before making payments.</p>
 </section>

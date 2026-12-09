@@ -24,7 +24,7 @@ async function copyToClipboard(text) {
 function closeMenus(except) {
   document.querySelectorAll('.menu-wrap').forEach(w => {
     const m = w.querySelector('.menu'); if (!m || m === except) return;
-    m.classList.add('hidden'); w.querySelector('.hbtn')?.setAttribute('aria-expanded', 'false');
+    m.classList.add('hidden'); w.querySelector('.hbtn, .mini-btn')?.setAttribute('aria-expanded', 'false');
   });
 }
 function wireMenu(btn, menu, onOpen) {
@@ -42,92 +42,6 @@ document.addEventListener('click', () => closeMenus());
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenus(); closeDrawer(); const m = $('#shareModal'); if (m) m.classList.add('hidden'); } });
 function setActionsEnabled(on) {
   ['#exportBtn', '#shareBtn'].forEach(id => { const b = $(id); if (b) b.disabled = !on; });
-}
-
-// ---------------------------------------------------------------- reports
-const safeName = d => (d.event?.event_type || 'event-plan').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event-plan';
-function csvCell(v) { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-function reportCsv(d) {
-  const p = d.plan || {}, out = [];
-  const row = a => out.push(a.map(csvCell).join(','));
-  row(['SCHEDULE']); row(['Time', 'Activity', 'Duration', 'Notes']);
-  (p.schedule || []).forEach(x => row([x.time, x.activity, x.duration, x.notes]));
-  out.push(''); row(['BUDGET (INR)']); row(['Item', 'Amount', 'Reason']);
-  (p.budget || []).forEach(x => row([x.item, x.amount, x.reason]));
-  row(['Allocated total', d.budget_total, '']);
-  out.push(''); row(['CHECKLIST']); row(['Task', 'When', 'Priority']);
-  (p.checklist || []).forEach(x => row([x.task, x.when, x.priority]));
-  return '\uFEFF' + out.join('\r\n');
-}
-function reportHtml(d) {
-  const p = d.plan || {}, e = d.event || {}, r = d.review || {};
-  const rows = (arr, fn) => (arr || []).map(fn).join('');
-  const table = (head, body) => `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${head.length}">Nothing listed.</td></tr>`}</tbody></table>`;
-  const li = arr => `<ul>${rows(arr, x => `<li>${esc(x)}</li>`) || '<li>None.</li>'}</ul>`;
-  const loc = e.location && e.location !== 'Not specified' ? e.location : 'Not specified';
-  return `<!doctype html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(e.event_type)} plan</title>
-<style>
-@page{margin:16mm}
-body{font:14px/1.55 Calibri,Arial,sans-serif;color:#1d2118;max-width:880px;margin:32px auto;padding:0 20px}
-h1{font-size:28px;margin:0 0 4px;color:#1d2118}h2{font-size:17px;margin:28px 0 8px;padding-bottom:5px;border-bottom:2px solid #8fbf2a;color:#2d4a0a;page-break-after:avoid}
-.sub{color:#5b6155;margin:0 0 14px}.sum{background:#f3f6ec;border-left:4px solid #8fbf2a;padding:10px 14px;margin:12px 0}
-table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #d8dccf;padding:6px 9px;text-align:left;vertical-align:top;font-size:13px}th{background:#eef2e4}tr{page-break-inside:avoid}
-td.n{text-align:right;white-space:nowrap}.kv td:first-child{width:28%;font-weight:bold;background:#f7f9f2}
-ul{margin:6px 0;padding-left:20px}li{margin:3px 0}.foot{margin-top:30px;font-size:11px;color:#6b7064;border-top:1px solid #d8dccf;padding-top:8px}
-</style></head><body>
-<h1>${esc(e.event_type || 'Event')} plan</h1><p class="sub">${esc(prettyDate(e.event_date))} · ${esc(loc)} · ${Number(e.guests || 0).toLocaleString('en-IN')} guests</p>
-${p.event_summary ? `<div class="sum">${esc(p.event_summary)}</div>` : ''}
-<table class="kv"><tr><td>Total budget</td><td>${esc(money(e.budget))}</td></tr><tr><td>Allocated</td><td>${esc(money(d.budget_total))}</td></tr><tr><td>Review</td><td>${r.approved ? 'Approved' : 'Needs attention'} · risk: ${esc(r.risk_level || 'not rated')}</td></tr></table>
-<h2>Schedule</h2>${table(['Time', 'Activity', 'Duration', 'Notes'], rows(p.schedule, x => `<tr><td>${esc(x.time)}</td><td><b>${esc(x.activity)}</b></td><td>${esc(x.duration)}</td><td>${esc(x.notes)}</td></tr>`))}
-<h2>Budget</h2>${table(['Item', 'Amount', 'Reason'], rows(p.budget, x => `<tr><td><b>${esc(x.item)}</b></td><td class="n">${esc(money(x.amount))}</td><td>${esc(x.reason)}</td></tr>`) + `<tr><td><b>Allocated total</b></td><td class="n"><b>${esc(money(d.budget_total))}</b></td><td>${esc((d.local_checks || []).join(' '))}</td></tr>`)}
-<h2>Action checklist</h2>${table(['', 'Task', 'When', 'Priority'], rows(p.checklist, x => `<tr><td>☐</td><td>${esc(x.task)}</td><td>${esc(x.when)}</td><td>${esc(x.priority || 'normal')}</td></tr>`))}
-<h2>Task breakdown</h2>${table(['ID', 'Task', 'Owner', 'Dependency'], rows((d.mastermind || {}).tasks, x => `<tr><td>${esc(x.id)}</td><td>${esc(x.task)}</td><td>${esc(x.owner || 'TBD')}</td><td>${esc(x.dependency || 'None')}</td></tr>`))}
-<h2>Review &amp; risks</h2><b>Issues</b>${li(r.issues)}<b>Recommendations</b>${li(r.recommendations)}
-<h2>Assumptions</h2>${li(p.assumptions)}
-<p class="foot">AI-generated plan. Prices, availability, venue rules and local requirements have not been independently verified. Confirm details with suppliers before making payments.</p>
-</body></html>`;
-}
-function downloadFile(name, content, type) {
-  const url = URL.createObjectURL(new Blob([content], {type}));
-  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-function printHtml(html) {
-  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(f);
-  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
-  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Could not open the print dialog.'); } setTimeout(() => f.remove(), 60000); }, 350);
-}
-
-// ---------------------------------------------------------------- export menu
-const EXPORTS = [
-  {id: 'pdf', icon: 'PDF', label: 'PDF document', sub: 'Opens print dialog — choose “Save as PDF”'},
-  {id: 'doc', icon: 'DOC', label: 'Word document', sub: '.doc — opens in Word and Google Docs'},
-  {id: 'md', icon: 'MD', label: 'Markdown', sub: '.md notes, great for Notion or GitHub'},
-  {id: 'html', icon: 'HTML', label: 'Web page', sub: '.html — one standalone file'},
-  {id: 'csv', icon: 'CSV', label: 'Spreadsheet', sub: '.csv — schedule, budget and checklist'},
-  {id: 'txt', icon: 'TXT', label: 'Plain text', sub: '.txt — works anywhere'},
-  {id: 'json', icon: 'JSON', label: 'JSON data', sub: '.json — the raw plan'}
-];
-function exportAs(id) {
-  if (!planData) return;
-  const n = safeName(planData);
-  if (id === 'pdf') printHtml(reportHtml(planData));
-  else if (id === 'doc') downloadFile(`${n}.doc`, reportHtml(planData), 'application/msword');
-  else if (id === 'html') downloadFile(`${n}.html`, reportHtml(planData), 'text/html;charset=utf-8');
-  else if (id === 'md') downloadFile(`${n}.md`, reportMarkdown(planData), 'text/markdown;charset=utf-8');
-  else if (id === 'txt') downloadFile(`${n}.txt`, reportMarkdown(planData).replace(/\*\*/g, '').replace(/^#+\s*/gm, ''), 'text/plain;charset=utf-8');
-  else if (id === 'csv') downloadFile(`${n}.csv`, reportCsv(planData), 'text/csv;charset=utf-8');
-  else if (id === 'json') downloadFile(`${n}.json`, JSON.stringify(planData, null, 2), 'application/json');
-  closeMenus();
-  toast(id === 'pdf' ? 'Preparing PDF…' : `Exported ${n}.${id}`);
-}
-function initExportMenu() {
-  const btn = $('#exportBtn'), menu = $('#exportMenu'); if (!btn || !menu) return;
-  menu.innerHTML = `<div class="menu-title">EXPORT AS</div>` + EXPORTS.map(x =>
-    `<button type="button" class="mi" role="menuitem" data-fmt="${x.id}"><i class="mi-ic">${x.icon}</i><span><b>${x.label}</b><small>${x.sub}</small></span></button>`).join('');
-  menu.addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (b) exportAs(b.dataset.fmt); });
-  wireMenu(btn, menu);
 }
 
 // ---------------------------------------------------------------- share menu

@@ -65,7 +65,9 @@ The agents run in sequence (with optional revision loops), stream progress live 
 - Checklist with persistent tick state (localStorage + share sync)
 
 ### Export Everything
-One-click export of the full plan in multiple formats:
+Every section (overview, schedule, budget, checklist, tasks, review, assumptions) has its own **Export** menu plus a checkbox. Pick a format, then download **only that section**, **only the checklist** (with done / not-done state), **the sections you ticked**, **everything in one file**, or **one file per section as a .zip**. A *Select all* bar and the left file tree drive the same selection.
+
+Formats:
 - **PDF** (via browser print dialog - print-ready layout)
 - **Word-compatible `.doc`**
 - **Markdown**
@@ -166,7 +168,7 @@ cp .env.example .env
 # Edit .env and set:
 #   OPENROUTER_API_KEY=sk-or-...
 #   OPENROUTER_MODEL=openrouter/free   # or any model you prefer
-#   ENABLE_DEBUG_ROUTE=1               # set 0 to disable /debug
+#   ENABLE_DEBUG_ROUTE=0               # /debug is OFF unless set to 1
 #   DATA_DIR=                          # optional custom data path
 
 # 5. Run
@@ -208,7 +210,8 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 │   ├── app.js             # Wizard + intake flow
 │   ├── plan.js            # Orchestration + results UI
 │   ├── share.js           # Share page logic
-│   ├── menus.js           # Export / Share dropdowns
+│   ├── menus.js           # Dropdown plumbing, Share menu, Ask/Update drawer, file tree
+│   ├── export.js          # Section models, per-section export menus, selection, zip writer
 │   ├── common.js          # Shared helpers, markdown, checklist, share UI
 │   └── agents/            # SVG icons for the three agents
 └── templates/
@@ -227,7 +230,11 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 |----------|---------|-------------|
 | `OPENROUTER_API_KEY` | - | **Required.** Your OpenRouter API key |
 | `OPENROUTER_MODEL` | `openrouter/free` | Model ID to use for all agents |
-| `ENABLE_DEBUG_ROUTE` | `1` | Set to `0` to disable `/debug` |
+| `ENABLE_DEBUG_ROUTE` | `0` | Set to `1` to enable `/debug` (never in production: it shows prompts, raw replies and user input) |
+| `JSON_MODE` | `0` | Set to `1` to send `response_format=json_object` (the chosen model must support it) |
+| `MAX_TOKENS` | `4096` | Cap per agent reply; truncated replies are detected and retried once |
+| `LLM_RATE_PER_HOUR` | `60` | Weighted per-IP budget for endpoints that call the model (a full plan costs 4) |
+| `APP_URL` | `http://localhost:5000` | Sent to OpenRouter as `HTTP-Referer` |
 | `DATA_DIR` | temp dir | Directory for `shares.db` (use persistent path in production) |
 
 ---
@@ -240,7 +247,7 @@ Open **http://127.0.0.1:5000/debug** to:
 - See request payload, raw model reply, HTTP status, timing and JSON parse result
 - Browse recent real runs from the main app
 
-Disable the route in production with `ENABLE_DEBUG_ROUTE=0`.
+The route is disabled unless `ENABLE_DEBUG_ROUTE=1`.
 
 ---
 
