@@ -2,7 +2,7 @@
   <img src="assets/logo.png" alt="Agent Trio logo" width="96" style="border-radius: 22px;" />
 </p>
 
-<h1 align="center">Agent Trio — Event Planner</h1>
+<h1 align="center">Agent Trio - Event Planner</h1>
 
 <p align="center">
   <strong>Three AI agents. One event. Zero chaos.</strong><br>
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner.png" alt="PromptWars × Syntax Squad — Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
+  <img src="assets/banner.png" alt="PromptWars × Syntax Squad - Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
 </p>
 
 ---
@@ -44,18 +44,18 @@
 
 The agents run in sequence (with optional revision loops), stream progress live to the browser, and produce a polished, exportable plan you can share with your team.
 
-> Built as part of **PromptWars × Syntax Squad** under Google for Developers — *An AI assisted building and prompting to create solutions around given challenge* · **learn.build.grow**
+> Built as part of **PromptWars × Syntax Squad** under Google for Developers - *An AI assisted building and prompting to create solutions around given challenge* · **learn.build.grow**
 
 ---
 
 ## Features
 
 ### Core Planning Pipeline
-- **Three-agent orchestration** — Mastermind → Workhorse → Devil’s Advocate (with automatic revision + final review when issues are found)
-- **Live streaming progress** — Real-time activity log, timings and agent status via `/api/plan/stream` (NDJSON)
-- **Intelligent intake assistant** — After the basic brief, an AI asks only the missing high-value questions (venue type, catering, format, equipment, etc.)
-- **Interactive wizard** — Multi-step form with animated page transitions, progress bar, live brief preview and Back navigation
-- **Ask / Update loop** — Chat with the plan: ask questions or request changes; the plan is revised and re-reviewed on the fly
+- **Three-agent orchestration** - Mastermind → Workhorse → Devil’s Advocate (with automatic revision + final review when issues are found)
+- **Live streaming progress** - Real-time activity log, timings and agent status via `/api/plan/stream` (NDJSON)
+- **Intelligent intake assistant** - After the basic brief, an AI asks only the missing high-value questions (venue type, catering, format, equipment, etc.)
+- **Interactive wizard** - Multi-step form with animated page transitions, progress bar, live brief preview and Back navigation
+- **Ask / Update loop** - Chat with the plan: ask questions or request changes; the plan is revised and re-reviewed on the fly
 
 ### Beautiful UI / UX
 - **OLED-first dark theme** by default with smooth animated light/dark mode toggle
@@ -66,7 +66,7 @@ The agents run in sequence (with optional revision loops), stream progress live 
 
 ### Export Everything
 One-click export of the full plan in multiple formats:
-- **PDF** (via browser print dialog — print-ready layout)
+- **PDF** (via browser print dialog - print-ready layout)
 - **Word-compatible `.doc`**
 - **Markdown**
 - **HTML**
@@ -76,14 +76,14 @@ One-click export of the full plan in multiple formats:
 
 ### Powerful Sharing System
 - Generate unguessable **write** and **read** links stored in SQLite
-- **Write link** — full control: view, edit brief, regenerate plan, tick checklist, manage access
-- **Read link** — view + export only (enabled when “Make public” is on)
+- **Write link** - full control: view, edit brief, regenerate plan, tick checklist, manage access
+- **Read link** - view + export only (enabled when “Make public” is on)
 - WhatsApp / Email / native device share sheet
 - Reset links or stop sharing at any time
 - Share pages support the same Ask/Update and regeneration flows for collaborators
 
 ### Developer & Ops Friendly
-- Full **debug console** at `/debug` — inspect every agent call (prompt, raw reply, status, timing, parse result) + recent runs
+- Full **debug console** at `/debug` - inspect every agent call (prompt, raw reply, status, timing, parse result) + recent runs
 - Clean separation of traces for real runs vs debug runs
 - Ready for Render / any WSGI host (Procfile + gunicorn recommended)
 - Environment-driven config (API key, model, data directory, debug toggle)
@@ -124,7 +124,7 @@ One-click export of the full plan in multiple formats:
 <p align="center">
   <img src="assets/orchestration-page.png" alt="Live agent orchestration" width="100%" style="border-radius: 12px; max-width: 960px;" />
   <br>
-  <em>Live orchestration — Mastermind, Workhorse &amp; Devil’s Advocate</em>
+  <em>Live orchestration - Mastermind, Workhorse &amp; Devil’s Advocate</em>
 </p>
 
 <p align="center">
@@ -225,7 +225,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `OPENROUTER_API_KEY` | — | **Required.** Your OpenRouter API key |
+| `OPENROUTER_API_KEY` | - | **Required.** Your OpenRouter API key |
 | `OPENROUTER_MODEL` | `openrouter/free` | Model ID to use for all agents |
 | `ENABLE_DEBUG_ROUTE` | `1` | Set to `0` to disable `/debug` |
 | `DATA_DIR` | temp dir | Directory for `shares.db` (use persistent path in production) |
@@ -246,7 +246,7 @@ Disable the route in production with `ENABLE_DEBUG_ROUTE=0`.
 
 ## Notes & Limitations
 
-- Generated budgets, supplier suggestions and timelines are **AI estimates** — always verify critical numbers.
+- Generated budgets, supplier suggestions and timelines are **AI estimates** - always verify critical numbers.
 - PDF export uses the browser’s print dialog (“Save as PDF”).
 - Free-tier filesystems (e.g. Render free) are ephemeral; use a persistent disk + `DATA_DIR` if you need durable share links.
 - Rate limits and model quality depend on the OpenRouter model you choose.
