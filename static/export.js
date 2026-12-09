@@ -23,6 +23,11 @@ const FORMATS = [
 ];
 const selected = new Set();
 let exportFmt = 'pdf';
+function setExportMode(on) {
+  const r = document.querySelector('#results'); if (!r) return;
+  r.classList.toggle('export-mode', !!on);
+  if (!on) { selected.clear(); syncSel(); }                                        // leaving export mode also clears the selection
+}
 
 const safeName = d => (d.event?.event_type || 'event-plan').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event-plan';
 function csvCell(v) {
@@ -256,7 +261,7 @@ function initExportMenu() {
       const f = e.target.closest('[data-fmt]');
       if (f) { exportFmt = f.dataset.fmt; lsSet('trio:fmt', exportFmt); paint(); return; }
       const s = e.target.closest('[data-scope]');
-      if (s && !s.disabled) { closeMenus(); doExport(s.dataset.scope, section); }
+      if (s && !s.disabled) { closeMenus(); doExport(s.dataset.scope, section); setExportMode(false); }
     });
   };
   wire($('#exportBtn'), $('#exportMenu'), null);                                  // header: whole-plan scopes
@@ -267,5 +272,12 @@ function initExportMenu() {
     if (t.matches('[data-sel]')) { t.checked ? selected.add(t.dataset.sel) : selected.delete(t.dataset.sel); syncSel(); }
     else if (t.id === 'selAll') { selected.clear(); if (t.checked) ALL_KEYS.forEach(k => selected.add(k)); syncSel(); }
   });
+  // Selection checkboxes + select-all bar stay hidden until an Export button reveals them.
+  const enter = () => setExportMode(true);
+  $('#exportBtn')?.addEventListener('click', enter);
+  $('#selExportBtn')?.addEventListener('click', enter);
+  document.querySelectorAll('[data-export-btn]').forEach(b => b.addEventListener('click', enter));
+  $('#selDone')?.addEventListener('click', () => setExportMode(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setExportMode(false); });
   syncSel();
 }

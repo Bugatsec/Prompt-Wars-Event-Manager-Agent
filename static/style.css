@@ -290,6 +290,10 @@ main.wide{max-width:1360px;padding-left:clamp(16px,3.2vw,48px);padding-right:cla
 .selall .sel{margin:0}
 .selcount{font:11px 'DM Mono';color:var(--muted)}
 .sel-export{margin-left:auto}
+.sel-done{margin-left:0}
+#results:not(.export-mode) .sec-tools .sel,
+#results:not(.export-mode) .ft-row .sel,
+#results:not(.export-mode) .selbar{display:none}
 .panel.picked{border-color:var(--accent);box-shadow:var(--shadow),0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
 .ft-row{display:flex;align-items:center;gap:2px;padding-left:6px}
 .ft-row a{flex:1;min-width:0}
