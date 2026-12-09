@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="static/banner.png" alt="PromptWars × Syntax Squad — Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
-</p>
-
 <h1 align="center">Agent Trio — Event Planner</h1>
 
 <p align="center">
@@ -24,6 +20,10 @@
   <img src="https://img.shields.io/badge/Export-PDF%20%7C%20Word%20%7C%20MD%20%7C%20HTML%20%7C%20CSV%20%7C%20JSON-0D47A1?style=flat-square&logo=export&logoColor=white" alt="Export">
   <img src="https://img.shields.io/badge/Streaming-Live%20Orchestration-00BCD4?style=flat-square&logo=apachekafka&logoColor=white" alt="Streaming">
   <img src="https://img.shields.io/badge/License-Project-lightgrey?style=flat-square" alt="License">
+</p>
+
+<p align="center">
+  <img src="static/banner.png" alt="PromptWars × Syntax Squad — Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
 </p>
 
 ---
