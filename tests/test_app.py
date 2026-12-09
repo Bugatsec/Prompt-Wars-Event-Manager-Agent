@@ -1,4 +1,5 @@
 """Basic, fast, offline tests. No real model calls and no network access."""
+
 import json
 import os
 import tempfile
@@ -44,13 +45,23 @@ def fixed_agent(role, instruction, payload, temperature=0.4):
     if role == "Mastermind":
         return {"objectives": ["Run a workshop"], "tasks": [{"id": "T1", "task": "Book room"}]}
     if role == "Workhorse":
-        return {"event_summary": "Draft", "schedule": [{"time": "10:00", "activity": "Setup", "duration": "1 hour"}],
-                "budget": [{"item": "Room", "amount": 500}], "checklist": [{"task": "Book room"}], "assumptions": []}
+        return {
+            "event_summary": "Draft",
+            "schedule": [{"time": "10:00", "activity": "Setup", "duration": "1 hour"}],
+            "budget": [{"item": "Room", "amount": 500}],
+            "checklist": [{"task": "Book room"}],
+            "assumptions": [],
+        }
     if role == "Devil's Advocate":
         return {"approved": False, "issues": ["Room is not booked"], "risk_level": "medium", "recommendations": []}
     if role == "Workhorse - revision":
-        return {"event_summary": "Fixed", "schedule": [{"time": "10:00", "activity": "Setup", "duration": "1 hour"}],
-                "budget": [{"item": "Room", "amount": 600}], "checklist": [{"task": "Book room"}], "assumptions": []}
+        return {
+            "event_summary": "Fixed",
+            "schedule": [{"time": "10:00", "activity": "Setup", "duration": "1 hour"}],
+            "budget": [{"item": "Room", "amount": 600}],
+            "checklist": [{"task": "Book room"}],
+            "assumptions": [],
+        }
     if role == "Devil's Advocate - final review":
         return {"approved": True, "issues": [], "risk_level": "low", "recommendations": []}
     raise AssertionError(f"unexpected agent role: {role}")
@@ -103,8 +114,14 @@ class HelperTests(unittest.TestCase):
 
     def test_apply_checks_overrides_a_positive_review(self):
         review = {"approved": True, "issues": [], "risk_level": "low", "recommendations": []}
-        checks = {"budget_total": 1200, "budget_limit": 1000, "over_budget_by": 200,
-                  "unallocated": 0, "schedule_overlaps": [], "capacity_issue": None}
+        checks = {
+            "budget_total": 1200,
+            "budget_limit": 1000,
+            "over_budget_by": 200,
+            "unallocated": 0,
+            "schedule_overlaps": [],
+            "capacity_issue": None,
+        }
         out = trio.apply_checks(review, checks)
         self.assertFalse(out["approved"])
         self.assertEqual(out["risk_level"], "medium")
@@ -122,8 +139,13 @@ class SanitizationTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
-    BRIEF = {"event_type": "Workshop", "event_date": "2026-01-01", "budget": 1000, "guests": 10,
-             "additional_details": {"venue_capacity": 20}}
+    BRIEF = {
+        "event_type": "Workshop",
+        "event_date": "2026-01-01",
+        "budget": 1000,
+        "guests": 10,
+        "additional_details": {"venue_capacity": 20},
+    }
 
     def test_plan_pipeline_without_revision(self):
         with patch.object(trio, "ask_agent", side_effect=fake_agent):
@@ -145,11 +167,17 @@ class PipelineTests(unittest.TestCase):
     def test_over_budget_plan_cannot_be_approved(self):
         def over_budget_agent(role, instruction, payload, temperature=0.4):
             if role in ("Workhorse", "Workhorse - revision"):
-                return {"event_summary": "Too much", "schedule": [], "budget": [{"item": "Room", "amount": 9999}],
-                        "checklist": [], "assumptions": []}
+                return {
+                    "event_summary": "Too much",
+                    "schedule": [],
+                    "budget": [{"item": "Room", "amount": 9999}],
+                    "checklist": [],
+                    "assumptions": [],
+                }
             if role.startswith("Devil's Advocate"):
                 return {"approved": True, "issues": [], "risk_level": "low", "recommendations": []}
             return fake_agent(role, instruction, payload, temperature)
+
         with patch.object(trio, "ask_agent", side_effect=over_budget_agent):
             result, code = trio.do_plan(dict(self.BRIEF))
         self.assertEqual(code, 200)
@@ -170,7 +198,7 @@ class ShareApiTests(unittest.TestCase):
         st = self._create()
         write, read = st["write_token"], st["read_token"]
         self.assertEqual(self.client.get(f"/api/share/{write}").status_code, 200)
-        self.assertEqual(self.client.get(f"/api/share/{read}").status_code, 404)   # private until made public
+        self.assertEqual(self.client.get(f"/api/share/{read}").status_code, 404)  # private until made public
 
         r = self.client.put(f"/api/share/{write}/public", json={"public": True})
         self.assertEqual(r.status_code, 200)
@@ -194,10 +222,15 @@ class ShareApiTests(unittest.TestCase):
 
 class RequestValidationTests(unittest.TestCase):
     def test_valid_brief_is_normalised(self):
-        event, err = trio._event_from_plan_request({
-            "event_type": "Workshop", "event_date": "2026-01-01",
-            "budget": "5000", "guests": "20", "location": "",
-        })
+        event, err = trio._event_from_plan_request(
+            {
+                "event_type": "Workshop",
+                "event_date": "2026-01-01",
+                "budget": "5000",
+                "guests": "20",
+                "location": "",
+            }
+        )
         self.assertIsNone(err)
         self.assertEqual(event["budget"], 5000.0)
         self.assertEqual(event["guests"], 20)
@@ -206,13 +239,23 @@ class RequestValidationTests(unittest.TestCase):
     def test_missing_fields_and_bad_numbers_are_rejected(self):
         _, err = trio._event_from_plan_request({"event_type": "Party"})
         self.assertEqual(err[1], 400)
-        _, err = trio._event_from_plan_request({
-            "event_type": "Party", "event_date": "2026-01-01", "budget": 0, "guests": 10,
-        })
+        _, err = trio._event_from_plan_request(
+            {
+                "event_type": "Party",
+                "event_date": "2026-01-01",
+                "budget": 0,
+                "guests": 10,
+            }
+        )
         self.assertEqual(err[1], 400)
-        _, err = trio._event_from_plan_request({
-            "event_type": "Party", "event_date": "2026-01-01", "budget": "lots", "guests": 10,
-        })
+        _, err = trio._event_from_plan_request(
+            {
+                "event_type": "Party",
+                "event_date": "2026-01-01",
+                "budget": "lots",
+                "guests": 10,
+            }
+        )
         self.assertEqual(err[1], 400)
 
 
