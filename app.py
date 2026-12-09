@@ -27,7 +27,7 @@ DEBUG_ROUTE = (
     os.getenv("ENABLE_DEBUG_ROUTE", "0") == "1"
 )  # OFF by default: /debug exposes prompts, raw replies and user input
 JSON_MODE = os.getenv("JSON_MODE", "0") == "1"  # ask OpenRouter for response_format=json_object (model must support it)
-MAX_TOKENS = int(os.getenv("MAX_TOKENS", "4096"))  # stops runaway replies; truncation is detected and retried
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "6000"))  # stops runaway replies; truncation is detected and retried
 APP_URL = os.getenv("APP_URL", "http://localhost:5000")  # sent as HTTP-Referer to OpenRouter
 LLM_RATE_PER_HOUR = int(
     os.getenv("LLM_RATE_PER_HOUR", "60")
@@ -177,8 +177,17 @@ def ask_agent(role, instruction, payload, temperature=0.4):
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
         messages = base
-        for attempt in (1, 2):  # one automatic retry for truncated / malformed JSON
-            body = {"model": MODEL, "temperature": temperature, "max_tokens": MAX_TOKENS, "messages": messages}
+        for attempt in (1, 2):  # one automatic retry for truncated / malformed JSON / empty replies
+            body = {
+                "model": MODEL,
+                "temperature": temperature,
+                "max_tokens": MAX_TOKENS,
+                "messages": messages,
+                # Keep reasoning effort low on models that think before answering (many current free/"mystery"
+                # OpenRouter models do by default). Without this, a model can spend the whole max_tokens budget
+                # on hidden reasoning and never emit any "content", which looked like a dead/empty reply.
+                "reasoning": {"effort": "low", "exclude": True},
+            }
             if JSON_MODE:
                 body["response_format"] = {"type": "json_object"}
             r = requests.post(API_URL, headers=headers, json=body, timeout=120)
@@ -188,15 +197,37 @@ def ask_agent(role, instruction, payload, temperature=0.4):
                 raise RuntimeError(f"OpenRouter returned HTTP {r.status_code}: {r.text[:700]}")
             try:
                 choice = r.json()["choices"][0]
-                content = choice["message"]["content"]
+                message = choice["message"]
+                content = message["content"]
             except (KeyError, IndexError, TypeError, ValueError) as e:
                 step["raw_response"] = _trunc(r.text, 4000)
                 raise RuntimeError(f"Unexpected OpenRouter response shape ({type(e).__name__}): {r.text[:500]}") from e
+            finish = choice.get("finish_reason")
             if not content or not str(content).strip():
                 step["raw_response"] = _trunc(r.text, 4000)
-                raise RuntimeError("The model returned an empty reply. Try again or switch OPENROUTER_MODEL.")
+                reasoning = message.get("reasoning") or ""
+                cause = (
+                    "it spent its whole reply budget on internal reasoning and never wrote an answer"
+                    if (finish == "length" and reasoning)
+                    else "it returned nothing"
+                )
+                note = f"attempt {attempt}: empty content ({cause}, finish_reason={finish})"
+                step.setdefault("retries", []).append(note)
+                if attempt == 2:
+                    raise RuntimeError(
+                        f"{role}: the model returned an empty reply twice in a row ({cause}). "
+                        "Try increasing MAX_TOKENS in .env, or switch OPENROUTER_MODEL to a non-reasoning model."
+                    )
+                # Retry once, nudging toward a short, direct answer instead of more thinking.
+                messages = base + [
+                    {
+                        "role": "user",
+                        "content": "You did not produce any answer last time. Respond now with ONLY the final "
+                        "JSON object - no reasoning, no commentary, no code fences.",
+                    }
+                ]
+                continue
             step["raw_response"] = _trunc(content)
-            finish = choice.get("finish_reason")
             try:
                 parsed = extract_json(str(content))
                 if not isinstance(parsed, dict):
