@@ -1,41 +1,236 @@
-# Agent Trio — Event Planner
+<p align="center">
+  <img src="static/banner.png" alt="PromptWars × Syntax Squad — Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
+</p>
 
-A Flask event-planning app where three agents collaborate:
-- **Mastermind** breaks the event into workstreams.
-- **Workhorse** creates the schedule, budget and checklist.
-- **Devil's Advocate** reviews risks and budget consistency.
+<h1 align="center">Agent Trio — Event Planner</h1>
+
+<p align="center">
+  <strong>Three AI agents. One event. Zero chaos.</strong><br>
+  <em>PromptWars × Syntax Squad</em> · Built for Google for Developers · Build with AI
+</p>
+
+<p align="center">
+  <a href="#features"><img src="https://img.shields.io/badge/Features-Complete-00C853?style=for-the-badge&logo=checkmarx&logoColor=white" alt="Features"></a>
+  <a href="#tech-stack"><img src="https://img.shields.io/badge/Stack-Flask%20%7C%20OpenRouter-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Stack"></a>
+  <a href="#setup"><img src="https://img.shields.io/badge/Setup-One%20Command-FF6D00?style=for-the-badge&logo=python&logoColor=white" alt="Setup"></a>
+  <a href="#sharing"><img src="https://img.shields.io/badge/Sharing-Live%20Links-9C27B0?style=for-the-badge&logo=sharethis&logoColor=white" alt="Sharing"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Flask-3.0+-000000?style=flat-square&logo=flask&logoColor=white" alt="Flask">
+  <img src="https://img.shields.io/badge/OpenRouter-LLM-7B61FF?style=flat-square&logo=openai&logoColor=white" alt="OpenRouter">
+  <img src="https://img.shields.io/badge/Theme-OLED%20Dark%20%2B%20Light-111111?style=flat-square&logo=css3&logoColor=white" alt="Theme">
+  <img src="https://img.shields.io/badge/Export-PDF%20%7C%20Word%20%7C%20MD%20%7C%20HTML%20%7C%20CSV%20%7C%20JSON-0D47A1?style=flat-square&logo=export&logoColor=white" alt="Export">
+  <img src="https://img.shields.io/badge/Streaming-Live%20Orchestration-00BCD4?style=flat-square&logo=apachekafka&logoColor=white" alt="Streaming">
+  <img src="https://img.shields.io/badge/License-Project-lightgrey?style=flat-square" alt="License">
+</p>
+
+---
+
+## Overview
+
+**Agent Trio** is an AI-assisted event planning application where three specialized agents collaborate in real time:
+
+| Agent | Role | What it does |
+|-------|------|--------------|
+| **Mastermind** | Strategist | Breaks the event into clear workstreams, tasks, owners and dependencies |
+| **Workhorse** | Executor | Builds the full schedule, budget breakdown, supplier notes and action checklist |
+| **Devil's Advocate** | Reviewer | Stress-tests the plan for budget errors, schedule conflicts, missing risks and feasibility |
+
+The agents run in sequence (with optional revision loops), stream progress live to the browser, and produce a polished, exportable plan you can share with your team.
+
+> Built as part of **PromptWars × Syntax Squad** under Google for Developers — *An AI assisted building and prompting to create solutions around given challenge* · **learn.build.grow**
+
+---
 
 ## Features
-- OLED-style dark theme by default, with animated light/dark switching.
-- Step-by-step event intake with animated slide transitions and Back navigation.
-- An intake assistant asks relevant follow-up questions for missing details (venue capacity, day/night timing, duration, indoor/outdoor, catering, etc.).
-- Exports the generated plan as Markdown, HTML, Word-compatible `.doc`, or PDF via the browser print dialog.
+
+### Core Planning Pipeline
+- **Three-agent orchestration** — Mastermind → Workhorse → Devil’s Advocate (with automatic revision + final review when issues are found)
+- **Live streaming progress** — Real-time activity log, timings and agent status via `/api/plan/stream` (NDJSON)
+- **Intelligent intake assistant** — After the basic brief, an AI asks only the missing high-value questions (venue type, catering, format, equipment, etc.)
+- **Interactive wizard** — Multi-step form with animated page transitions, progress bar, live brief preview and Back navigation
+- **Ask / Update loop** — Chat with the plan: ask questions or request changes; the plan is revised and re-reviewed on the fly
+
+### Beautiful UI / UX
+- **OLED-first dark theme** by default with smooth animated light/dark mode toggle
+- Polished agent cards with custom SVG icons (Mastermind, Workhorse, Devil)
+- Smooth slide transitions between wizard steps
+- Responsive layout that works on desktop and mobile
+- Checklist with persistent tick state (localStorage + share sync)
+
+### Export Everything
+One-click export of the full plan in multiple formats:
+- **PDF** (via browser print dialog — print-ready layout)
+- **Word-compatible `.doc`**
+- **Markdown**
+- **HTML**
+- **CSV**
+- **TXT**
+- **JSON**
+
+### Powerful Sharing System
+- Generate unguessable **write** and **read** links stored in SQLite
+- **Write link** — full control: view, edit brief, regenerate plan, tick checklist, manage access
+- **Read link** — view + export only (enabled when “Make public” is on)
+- WhatsApp / Email / native device share sheet
+- Reset links or stop sharing at any time
+- Share pages support the same Ask/Update and regeneration flows for collaborators
+
+### Developer & Ops Friendly
+- Full **debug console** at `/debug` — inspect every agent call (prompt, raw reply, status, timing, parse result) + recent runs
+- Clean separation of traces for real runs vs debug runs
+- Ready for Render / any WSGI host (Procfile + gunicorn recommended)
+- Environment-driven config (API key, model, data directory, debug toggle)
+
+---
 
 ## Flow
-1. **/** - step-by-step brief wizard. *Build my plan* opens **/plan** (Back returns to the wizard).
-2. **/plan** - live orchestration view (Mastermind, Workhorse, Devil's Advocate, optional revision, final check, with timings and an activity log streamed from `/api/plan/stream`). When finished it switches to the full-width plan.
-3. Header: **Share** and **Export** dropdowns (export: PDF, Word, Markdown, HTML, CSV, TXT, JSON; share: view link, edit link, WhatsApp, email, device share sheet, manage access).
-4. On the plan: **Copy**, **Edit brief** (back to the wizard, prefilled) and **Ask or update** - ask a question about the plan, or tell it to add/change things and the plan is revised (`/api/plan/ask`).
+
+```
+1. /          → Step-by-step event brief wizard
+                (type, date, guests, budget, location, notes)
+                → Optional AI follow-up questions
+                → “Build my plan” → /plan
+
+2. /plan      → Live orchestration view
+                Mastermind → Workhorse → Devil’s Advocate
+                (+ optional revision loop)
+                → Full plan appears with schedule, budget, checklist, tasks
+
+3. Results    → Header actions:
+                • Share  → write/read links, WhatsApp, email, manage access
+                • Export → PDF · Word · Markdown · HTML · CSV · TXT · JSON
+                • Copy plan
+                • Edit brief (returns to wizard, pre-filled)
+                • Ask or update (chat to revise the plan)
+```
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Backend | Python 3.10+, Flask 3, Gunicorn |
+| LLM | OpenRouter (any compatible model) |
+| Frontend | Vanilla JS, modern CSS (no framework bloat) |
+| Storage | SQLite (shares + checklist state) |
+| Streaming | Server-Sent style NDJSON over fetch |
+| Deploy | Render-ready (ProxyFix, $PORT, persistent disk support) |
+
+---
 
 ## Setup
-1. Install Python 3.10+.
-2. Install dependencies: `pip install -r requirements.txt`
-3. Copy `.env.example` to `.env` and add your OpenRouter API key.
-4. Optionally set `OPENROUTER_MODEL` in `.env`.
-5. Run: `python app.py`
-6. Open `http://127.0.0.1:5000`.
 
-## Deploying (Render etc.)
-The app binds `0.0.0.0:$PORT` and runs with debug off, so `python app.py` works as the start command. Recommended: Start command `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300` (the plan takes several model calls, so keep the timeout high). Set `OPENROUTER_API_KEY` in the service environment variables. Use `FLASK_DEBUG=1` locally only.
+```bash
+# 1. Clone / unzip the project
+cd agent_trio_event_planner
 
-## Sharing
-The **Share** button (on the results page) creates two unguessable links stored in SQLite (`DATA_DIR/shares.db`):
-- **Write link** `/share/<uuid>` - view everything, edit the brief, regenerate the plan, tick the checklist, manage sharing.
-- **Read link** `/share/<uuid>` - view + export only. It works only while **Make public** is on.
-"Reset links" invalidates both; "Stop sharing" deletes the share.
-**On Render:** the free filesystem is wiped on every deploy/restart. Add a Persistent Disk (paid) mounted at e.g. `/var/data` and set `DATA_DIR=/var/data`, otherwise shared links will disappear. Run a single instance (SQLite).
+# 2. Create virtualenv (recommended)
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Configure
+cp .env.example .env
+# Edit .env and set:
+#   OPENROUTER_API_KEY=sk-or-...
+#   OPENROUTER_MODEL=openrouter/free   # or any model you prefer
+#   ENABLE_DEBUG_ROUTE=1               # set 0 to disable /debug
+#   DATA_DIR=                          # optional custom data path
+
+# 5. Run
+python app.py
+# → http://127.0.0.1:5000
+```
+
+### Production (Render / similar)
+
+```bash
+# Start command (recommended)
+gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
+```
+
+- Set `OPENROUTER_API_KEY` (and optionally `OPENROUTER_MODEL`) in the service environment.
+- For persistent shared links on free-tier platforms that wipe the filesystem, mount a Persistent Disk and set `DATA_DIR=/var/data` (or similar).
+- Keep a single instance when using SQLite.
+
+---
+
+## Project Structure
+
+```
+├── app.py                 # Flask app, agents, streaming, sharing, debug
+├── requirements.txt
+├── Procfile
+├── .env.example
+├── README.md
+├── static/
+│   ├── banner.png         # Project banner (PromptWars × Syntax Squad)
+│   ├── style.css          # OLED dark + light themes, animations
+│   ├── app.js             # Wizard + intake flow
+│   ├── plan.js            # Orchestration + results UI
+│   ├── share.js           # Share page logic
+│   ├── menus.js           # Export / Share dropdowns
+│   ├── common.js          # Shared helpers, markdown, checklist, share UI
+│   └── agents/            # SVG icons for the three agents
+└── templates/
+    ├── index.html         # Brief wizard
+    ├── plan.html          # Live plan + results
+    ├── share.html         # Shared plan view
+    ├── debug.html         # Agent call inspector
+    └── _*.html            # Partials (top bar, loading, results, modals…)
+```
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OPENROUTER_API_KEY` | — | **Required.** Your OpenRouter API key |
+| `OPENROUTER_MODEL` | `openrouter/free` | Model ID to use for all agents |
+| `ENABLE_DEBUG_ROUTE` | `1` | Set to `0` to disable `/debug` |
+| `DATA_DIR` | temp dir | Directory for `shares.db` (use persistent path in production) |
+
+---
 
 ## Debugging
-Open `http://127.0.0.1:5000/debug` to submit test data and see every agent call (request, raw model reply, HTTP status, timing, parse result) plus any errors/tracebacks. Real runs from the main app also show up under *Recent runs*. Set `ENABLE_DEBUG_ROUTE=0` to disable.
 
-Generated budgets and supplier details are estimates and are not independently verified. PDF export opens a print-ready page; choose **Save as PDF** in the browser print dialog.
+Open **http://127.0.0.1:5000/debug** to:
+
+- Submit test briefs and watch every agent call
+- See request payload, raw model reply, HTTP status, timing and JSON parse result
+- Browse recent real runs from the main app
+
+Disable the route in production with `ENABLE_DEBUG_ROUTE=0`.
+
+---
+
+## Notes & Limitations
+
+- Generated budgets, supplier suggestions and timelines are **AI estimates** — always verify critical numbers.
+- PDF export uses the browser’s print dialog (“Save as PDF”).
+- Free-tier filesystems (e.g. Render free) are ephemeral; use a persistent disk + `DATA_DIR` if you need durable share links.
+- Rate limits and model quality depend on the OpenRouter model you choose.
+
+---
+
+## Credits
+
+**PromptWars × Syntax Squad**  
+Google for Developers · Build with AI · *learn.build.grow*
+
+Three agents. One mission. Plan the event. Catch the chaos.
+
+---
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Made%20with-Flask%20%2B%20OpenRouter-black?style=for-the-badge" alt="Made with">
+  <img src="https://img.shields.io/badge/Theme-OLED%20Dark-111111?style=for-the-badge" alt="OLED">
+  <img src="https://img.shields.io/badge/Agents-3-blueviolet?style=for-the-badge" alt="Agents">
+</p>
