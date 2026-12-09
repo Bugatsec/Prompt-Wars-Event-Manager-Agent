@@ -194,3 +194,34 @@ function setTheme(theme) {
 themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 document.querySelector('#exportFormat').addEventListener('change', e => { document.querySelector('#exportBtn').textContent = e.target.value === 'pdf' ? 'Create PDF ↗' : 'Export ↗'; });
 updateNav();
+
+// ---- live event brief (right-hand panel) ----
+const liveState = {};
+function renderLiveBrief() {
+  const d = briefPayload();
+  const core = [
+    ['Event', d.event_type, 'event_type'], ['Date', d.event_date, 'event_date'],
+    ['Guests', d.guests ? Number(d.guests).toLocaleString('en-IN') : '', 'guests'],
+    ['Budget', Number(d.budget) > 0 ? money(d.budget) : '', 'budget'],
+    ['Location', d.location, 'location'], ['Notes', (d.notes || '').trim(), 'notes', true]
+  ];
+  const extra = [...document.querySelectorAll('[data-answer-key]')].map(el => {
+    const key = el.dataset.answerKey;
+    return [key.replaceAll('_', ' '), el.value.trim(), 'a_' + key, el.tagName === 'TEXTAREA'];
+  }).filter(x => x[1]);
+  const all = [...core, ...extra];
+  const host = document.querySelector('#liveBrief');
+  host.innerHTML = all.map(([k, v, id, wide]) =>
+    `<div data-id="${esc(id)}" class="${v ? '' : 'empty'} ${wide ? 'wide' : ''}"><small>${esc(k)}</small><b>${v ? esc(v) : '—'}</b></div>`).join('');
+  all.forEach(([k, v, id]) => {
+    if (v && liveState[id] !== v) host.querySelector(`[data-id="${CSS.escape(id)}"]`)?.classList.add('pop');
+    liveState[id] = v;
+  });
+  const filled = all.filter(x => x[1]).length;
+  document.querySelector('#liveHint').textContent = filled ? `${filled} detail${filled > 1 ? 's' : ''} captured so far.` : 'Details appear here as you fill them in.';
+}
+form.addEventListener('input', renderLiveBrief);
+form.addEventListener('change', renderLiveBrief);
+// re-render when follow-up question pages are added/removed
+new MutationObserver(renderLiveBrief).observe(form, {childList: true});
+renderLiveBrief();

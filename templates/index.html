@@ -35,12 +35,10 @@
     <div class="wizard-controls"><button id="backBtn" class="secondary nav-btn" type="button" disabled>← Back</button><span id="pageCount" class="page-count">1 / 1</span><button id="nextBtn" class="primary nav-btn" type="button">Continue <span>→</span></button></div>
     <p class="privacy">Your API key stays on the server. Generated costs are estimates.</p>
   </div>
-  <aside class="agents">
-    <div class="agents-title"><span class="step">THE TEAM</span><span class="live">● READY</span></div>
-    <div class="agent"><div class="avatar blue">M</div><div><b>Mastermind</b><p>Breaks the brief into tasks and dependencies.</p></div><span class="num">01</span></div>
-    <div class="agent"><div class="avatar green">W</div><div><b>Workhorse</b><p>Builds the schedule, budget and checklist.</p></div><span class="num">02</span></div>
-    <div class="agent"><div class="avatar orange">D</div><div><b>Devil's Advocate</b><p>Challenges assumptions and catches risks.</p></div><span class="num">03</span></div>
-    <div class="loop"><span>↶</span><div><b>Review loop</b><p>If issues are found, Workhorse gets one chance to fix them.</p></div></div>
+  <aside class="agents live-brief">
+    <div class="agents-title"><span class="step">YOUR EVENT</span><span class="live">● LIVE</span></div>
+    <p class="live-hint" id="liveHint">Details appear here as you fill them in.</p>
+    <div id="liveBrief" class="brief-review live-grid"></div>
   </aside>
 </section>
 <section id="loading" class="loading hidden"><div class="spinner"></div><div><b id="loadingTitle">Agents are getting to work...</b><p id="loadingText">Mastermind is breaking down your event.</p></div></section>
