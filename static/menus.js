@@ -27,16 +27,48 @@ function closeMenus(except) {
     m.classList.add('hidden'); w.querySelector('.hbtn, .mini-btn')?.setAttribute('aria-expanded', 'false');
   });
 }
+function menuItems(menu) {
+  return [...menu.querySelectorAll('[role="menuitem"], button:not([disabled]), a[href]')].filter(el => el.offsetParent !== null);
+}
 function wireMenu(btn, menu, onOpen) {
+  const open = () => {
+    closeMenus(menu);
+    menu.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', 'true');
+    if (onOpen) onOpen();
+    setTimeout(() => menuItems(menu)[0]?.focus(), 0);
+  };
   btn.addEventListener('click', e => {
     e.stopPropagation();
-    const open = menu.classList.contains('hidden');
-    closeMenus(open ? menu : null);
-    menu.classList.toggle('hidden', !open);
-    btn.setAttribute('aria-expanded', String(open));
-    if (open && onOpen) onOpen();
+    if (menu.classList.contains('hidden')) open();
+    else { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); }
+  });
+  btn.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
   });
   menu.addEventListener('click', e => e.stopPropagation());
+  menu.addEventListener('keydown', e => {
+    const items = menuItems(menu); if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
+  });
+}
+function trapFocus(container) {
+  if (!container || container.dataset.trap) return;
+  container.dataset.trap = '1';
+  container.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = [...container.querySelectorAll('a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])')]
+      .filter(el => el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
 }
 document.addEventListener('click', () => closeMenus());
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenus(); closeDrawer(); const m = $('#shareModal'); if (m) m.classList.add('hidden'); } });
@@ -91,9 +123,11 @@ async function openManage(provider) {
     const st = await provider.ensure();
     renderSharePanel(host, st, {onRotate: s => provider.changed && provider.changed(s), onStop: () => { modal.classList.add('hidden'); provider.stopped && provider.stopped(); }});
   } catch (err) { host.innerHTML = `<div class="error" style="margin:0">${esc(err.message)}</div>`; }
+  (host.querySelector('button, a[href], input') || $('#shareClose'))?.focus();
 }
 (function wireShareModal() {
   const m = $('#shareModal'); if (!m) return;
+  trapFocus(m);
   $('#shareClose').addEventListener('click', () => m.classList.add('hidden'));
   m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
 })();
@@ -111,13 +145,17 @@ function initCopyButton() {
 let askCfg = null, askHistory = [], askBusy = false;
 const ASK_CHIPS = ['What is the biggest risk?', 'Add a photo booth', 'Cut the budget by 10%', 'Start one hour later'];
 function openDrawer() {
-  $('#askDrawer').classList.add('open'); $('#askDrawer').setAttribute('aria-hidden', 'false'); $('#drawerScrim').classList.add('show');
+  const d = $('#askDrawer'); if (!d) return;
+  d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); $('#drawerScrim').classList.add('show');
+  trapFocus(d);
   setTimeout(() => $('#askInput').focus(), 250);
   const log = $('#askLog'); log.scrollTop = log.scrollHeight;
 }
 function closeDrawer() {
   const d = $('#askDrawer'); if (!d) return;
+  const hadFocus = d.contains(document.activeElement);
   d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); $('#drawerScrim').classList.remove('show');
+  if (hadFocus) ($('#askBtn') || $('#askFab'))?.focus();
 }
 function askBubble(role, text, extra = '') {
   const log = $('#askLog'), el = document.createElement('div');
@@ -172,12 +210,12 @@ function initTree() {
   links.forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
     document.getElementById(a.dataset.sec)?.scrollIntoView({behavior: 'smooth', block: 'start'});
-    links.forEach(l => l.classList.toggle('on', l === a));
+    links.forEach(l => { l.classList.toggle('on', l === a); if (l === a) l.setAttribute('aria-current', 'location'); else l.removeAttribute('aria-current'); });
   }));
   window.treeSpy = () => {
     let cur = links[0];
     links.forEach(l => { const el = document.getElementById(l.dataset.sec); if (el && el.offsetHeight && el.getBoundingClientRect().top < 200) cur = l; });
-    links.forEach(l => l.classList.toggle('on', l === cur));
+    links.forEach(l => { l.classList.toggle('on', l === cur); if (l === cur) l.setAttribute('aria-current', 'location'); else l.removeAttribute('aria-current'); });
   };
   addEventListener('scroll', window.treeSpy, {passive: true}); window.treeSpy();
 }

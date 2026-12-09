@@ -129,7 +129,7 @@ function htmlSection(m) {
   if (m.kv) h += `<table class="kv">${m.kv.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
   if (m.rows) {
     const money_col = m.head.indexOf('Amount');
-    h += `<table><thead><tr>${m.head.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${m.rows.length ? m.rows.map(r => `<tr>${r.map((c, i) => `<td${i === money_col ? ' class="n"' : ''}>${m.checkCol && i === 0 ? (c ? '☑' : '☐') : esc(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${m.head.length}">Nothing listed.</td></tr>`}</tbody></table>`;
+    h += `<table><thead><tr>${m.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${m.rows.length ? m.rows.map(r => `<tr>${r.map((c, i) => `<td${i === money_col ? ' class="n"' : ''}>${m.checkCol && i === 0 ? (c ? '☑' : '☐') : esc(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${m.head.length}">Nothing listed.</td></tr>`}</tbody></table>`;
   }
   (m.lists || []).forEach(([n, a]) => { h += `<b>${esc(n)}</b>${li(a)}`; });
   if (m.list) h += li(m.list);

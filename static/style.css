@@ -316,3 +316,13 @@ main.wide{max-width:1360px;padding-left:clamp(16px,3.2vw,48px);padding-right:cla
 @media(max-width:1000px){.selbar{top:122px}.ft-row .sel{display:none}.ft-row{flex:none;padding-left:0}}
 @media(max-width:760px){.selbar{flex-wrap:wrap;gap:10px}.sel-export{margin-left:0;width:100%}.sel-export .mini-btn{width:100%;justify-content:center}.sec-bar{flex-wrap:wrap}}
 @media print{.sec-tools,.selbar,.check-filter{display:none!important}.panel.picked{box-shadow:none!important;border-color:var(--line)!important}}
+
+/* ---- accessibility: skip link, focus rings, light-mode pill contrast ---- */
+.skip-link{position:absolute;left:12px;top:-64px;z-index:200;padding:10px 16px;border-radius:8px;background:var(--accent-base,#9dd42e);color:#071006;font-weight:700;text-decoration:none;transition:top .2s}
+.skip-link:focus{top:12px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root[data-theme="light"] .pill{color:#4a4f45;border-color:#c4c8be}
+:root[data-theme="light"] .pill.high{color:#b3261e;border-color:#b3261e66}
+:root[data-theme="light"] .pill.medium,:root[data-theme="light"] .pill.est{color:#8a5a00;border-color:#8a5a0066}
+:root[data-theme="light"] .pill.low{color:#1b6b36;border-color:#1b6b3666}
+:root[data-theme="light"] .entry.issue::before{color:#8a5a00}

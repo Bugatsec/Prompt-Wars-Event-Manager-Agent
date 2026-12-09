@@ -9,8 +9,9 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-mode="{{ mode }}" data-token="{{ token }}">
+<a class="skip-link" href="#main">Skip to content</a>
 {% include "_top.html" %}
-<main class="wide">
+<main id="main" class="wide" tabindex="-1">
 <section class="hero share-hero">
   <p class="eyebrow">SHARED EVENT PLAN</p>
   <h1 id="shareHeading">{% if mode == 'write' %}Edit &amp; <em>collaborate.</em>{% else %}Shared <em>with you.</em>{% endif %}</h1>

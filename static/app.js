@@ -22,6 +22,7 @@ function showPage(index, direction = 1) {
   setTimeout(() => next.classList.remove('slide-in-right', 'slide-in-left'), 420);
   currentPage = index;
   updateNav();
+  document.querySelector('#stepTitle')?.focus({preventScroll: true});
 }
 function updateNav() {
   const all = [...document.querySelectorAll('.wizard-page')];

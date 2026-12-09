@@ -14,6 +14,7 @@
   <a href="#tech-stack"><img src="https://img.shields.io/badge/Stack-Flask%20%7C%20OpenRouter-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Stack"></a>
   <a href="#setup"><img src="https://img.shields.io/badge/Setup-One%20Command-FF6D00?style=for-the-badge&logo=python&logoColor=white" alt="Setup"></a>
   <a href="#sharing"><img src="https://img.shields.io/badge/Sharing-Live%20Links-9C27B0?style=for-the-badge&logo=sharethis&logoColor=white" alt="Sharing"></a>
+  <a href="https://github.com/Bugatsec/Prompt-Wars-Event-Manager-Agent/actions/workflows/tests.yml"><img src="https://github.com/Bugatsec/Prompt-Wars-Event-Manager-Agent/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
 </p>
 
 <p align="center">
@@ -75,7 +76,9 @@ The agents run in sequence (with optional revision loops), stream progress live 
 ### Accessibility
 Anyone can use Agent Trio:
 - **Keyboard operable** - Tab through controls, Enter continues the wizard, Esc goes back, and custom checkboxes have a visible focus ring
-- **Screen-reader friendly** - real form labels, semantic `header` / `nav` / `main` / `footer` landmarks, `aria-live` status and counts, and `aria-label` on icon-only buttons and menus
+- **Skip link and focus management** - "Skip to content" bypasses the header, wizard pages move focus to the new heading, and dropdown menus support Arrow keys, Home / End and Esc
+- **Modal focus handling** - the Share dialog and Ask/Update drawer trap Tab and return focus to the trigger when closed
+- **Screen-reader friendly** - real form labels, semantic `header` / `nav` / `main` / `footer` landmarks, `aria-live` status and counts, `aria-current` in the section tree, and `aria-label` on icon-only buttons and menus
 - **Responsive and touch friendly** - usable from small phones to desktop, with no hover-only actions
 - **Reduced motion respected** - celebration confetti is skipped when the OS asks for reduced motion
 - **Readable themes** - OLED dark and light modes plus an accent picker for personal contrast
@@ -114,7 +117,9 @@ Formats:
 - **XSS-proof rendering** - all user and agent text is HTML-escaped on the client and in exported HTML, so model output can never inject markup or scripts
 - **Agent sanitization on the backend** - every model reply is parsed, normalised into a fixed schema, type-coerced, length-capped and re-serialised; invalid or truncated replies are retried once and an unusable revision keeps the previous plan
 - **Prompt sanitization on the backend** - organiser input is length-capped, JSON-encoded and sent as data in its own user message with a strict "data, not instructions" rule, so prompt-injection attempts cannot change the agent rules or output format
-- Security headers on every response: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
+- Security headers on every response: `Content-Security-Policy`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy` (plus HSTS over HTTPS)
+- **Input sanitization** - form and share-brief text is stripped of control characters and dangerous tags (`<script>`, `<iframe>`, event handlers) before it reaches an agent or the database; all output is still escaped
+- **Pinned dependencies** with weekly Dependabot updates for pip and GitHub Actions
 - CSV formula-injection neutralised (cells starting with `= + - @` are prefixed with `'`)
 - Read links stay private until **Make public** is on; both tokens can be rotated or sharing stopped at any time
 - `/debug` and `/api/debug/*` are off by default (`ENABLE_DEBUG_ROUTE=0`)
@@ -178,7 +183,7 @@ Formats:
 | Storage | SQLite (shares + checklist state) |
 | Streaming | Server-Sent style NDJSON over fetch |
 | Deploy | Render-ready (ProxyFix, $PORT, persistent disk support) |
-| Tests | Python `unittest` (offline, fast) |
+| Tests | Python `pytest` + `unittest` (offline, fast) · GitHub Actions CI |
 
 ---
 
@@ -225,16 +230,21 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 
 ```
 ├── app.py                 # Flask app, agents, checks, streaming, sharing, debug
-├── requirements.txt
+├── requirements.txt       # Pinned runtime dependencies
+├── requirements-dev.txt   # pytest, coverage, ruff
+├── pyproject.toml         # pytest, coverage and ruff configuration
 ├── Procfile
 ├── .env.example
 ├── .gitignore
+├── .github/
+│   ├── workflows/tests.yml    # CI: pytest + coverage + ruff
+│   └── dependabot.yml         # Weekly pip and Actions updates
 ├── README.md
 ├── REVIEW.md              # Code review / change log
 ├── Prompts.md             # Prompt build log
 ├── data/                  # Runtime SQLite (shares.db, git-ignored)
 ├── tests/
-│   └── test_app.py        # Basic, fast, offline tests (no model calls)
+│   └── test_app.py        # Fast, offline tests (model calls mocked)
 ├── assets/
 │   ├── banner.png                    # Project banner (PromptWars × Syntax Squad)
 │   ├── logo.png                      # App logo (also used as favicon)
@@ -266,13 +276,20 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 
 ## Tests
 
-Basic, fast and offline - no model calls and no network:
+Fast and fully offline - model calls are mocked, nothing touches the network:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Also runs under the standard library only:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The suite covers rupee amount parsing, JSON extraction, plan normalisation and de-duplication, deterministic budget / overlap / capacity checks, brief validation, page rendering, invalid share links, the debug-off default and security headers. Tests write to a temporary `DATA_DIR`.
+The suite covers rupee amount parsing, JSON extraction, plan normalisation and de-duplication, the deterministic budget / overlap / capacity checks, the full agent pipeline (no revision and revision paths), input sanitization, brief validation, the share API lifecycle (create, public, checks, rotate, delete), page rendering, invalid share links, the debug-off default and security headers. Tests write to a temporary `DATA_DIR`. CI runs `pytest`, coverage and `ruff` on every push and pull request.
 
 ---
 

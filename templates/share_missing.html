@@ -9,8 +9,9 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 {% include "_top.html" %}
-<main><section class="hero"><p class="eyebrow">SHARE LINK</p>
+<main id="main" tabindex="-1"><section class="hero"><p class="eyebrow">SHARE LINK</p>
 <h1>{% if reason == 'private' %}Not <em>public.</em>{% else %}Link <em>not found.</em>{% endif %}</h1>
 <p class="sub">{% if reason == 'private' %}The owner hasn't made this plan public (or has turned public access off). Ask them for a new link.{% else %}This link doesn't exist, was reset, or sharing was stopped.{% endif %}</p>
 <p><a class="back-link" href="/">← Plan your own event</a></p></section></main>
