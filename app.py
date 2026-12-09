@@ -153,32 +153,37 @@ def do_clarify(data):
             "location": str(data.get("location", ""))[:160],
             "notes": str(data.get("notes", ""))[:1200]
         }
+        raw_answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+        already = {str(k)[:50]: str(v)[:300] for k, v in raw_answers.items() if str(v).strip()}
         result = ask_agent(
             "Event Intake Assistant",
             "You are a practical event-planning intake assistant. Identify only important missing details "
-            "that would materially improve the plan. Ask 3 to 6 concise questions, skipping details already "
-            "clearly answered in the brief. Consider venue/venue capacity, start time and whether the event is "
-            "day or night, duration, indoor/outdoor, catering, event format and accessibility where relevant. "
+            "that would materially improve the plan. The organiser has ALREADY answered start time, duration, venue "
+            "capacity and accessibility (see already_answered) - never ask about those again. Ask 0 to 4 concise "
+            "questions about remaining gaps only, e.g. indoor/outdoor, catering, event format, equipment, permissions, "
+            "entry/ticketing - skipping anything covered in the brief or already_answered. Return an empty list if nothing important is missing. "
             "Do not ask for sensitive personal information. Questions must be easy to answer. "
             "Return JSON: {questions:[{key,question,type,options,placeholder,required}]}. "
             "type must be one of text, select, number, time, textarea. For select include options as strings. "
             "Use stable short keys in snake_case. If very little is missing, return fewer questions.",
-            {"event_brief": brief}
+            {"event_brief": brief, "already_answered": already}
         )
-        questions = result.get("questions", [])[:6]
+        questions = (result.get("questions") or [])[:4]
         allowed = {"text", "select", "number", "time", "textarea"}
         clean = []
         for i, q in enumerate(questions):
             if not isinstance(q, dict) or not q.get("question"):
                 continue
             key = str(q.get("key") or f"detail_{i+1}")[:50]
+            if key in already:
+                continue   # organiser already answered this one
             if any(c["key"] == key for c in clean):
                 key = f"{key[:44]}_{i+1}"   # keys must be unique: the UI maps answers by key
             clean.append({
                 "key": key,
                 "question": str(q["question"])[:240],
                 "type": q.get("type") if q.get("type") in allowed else "text",
-                "options": [str(x)[:100] for x in q.get("options", [])[:10]],
+                "options": [str(x)[:100] for x in (q.get("options") or [])[:10]],
                 "placeholder": str(q.get("placeholder") or "Your answer")[:120],
                 "required": bool(q.get("required", False))
             })
@@ -334,7 +339,7 @@ def debug_run():
     try:
         if mode in ("clarify", "full"):
             tr.note("POST /api/clarify (internal)", payload=brief)
-            body, code, _ = run_traced("clarify", do_clarify, brief, trace=tr)
+            body, code, _ = run_traced("clarify", do_clarify, {**brief, "answers": answers}, trace=tr)
             tr.note(f"clarify finished with HTTP {code}", questions=len(body.get("questions", [])) if code == 200 else None)
             if code != 200 and tr.status != "error":
                 tr.status, tr.error = "error", body.get("error")

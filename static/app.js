@@ -63,26 +63,53 @@ function questionMarkup(q, index) {
   else control = `<input data-answer-key="${esc(q.key)}" type="${['number','time'].includes(type) ? type : 'text'}" ${q.required ? 'required' : ''} placeholder="${esc(q.placeholder)}" value="${esc(saved)}">`;
   return `<span class="tag">QUESTION ${index+1} OF ${questions.length}</span><h3 class="question-title">${esc(q.question)}</h3><div class="question-control">${control}</div><p class="privacy">Skip anything you haven't decided yet. The agents will mark unknown details as assumptions.</p>`;
 }
+// ---- hard-coded intake questions (no model call, no tokens) ----
+function presetQuestions(brief) {
+  const loc = (brief.location || '').trim();
+  return [
+    {key:'start_time', question:'What time should the event start?', type:'time', placeholder:'e.g. 10:00', required:false, preset:true},
+    {key:'duration_hours', question:'How many hours should the event last?', type:'number', placeholder:'e.g. 4', required:false, preset:true},
+    {key:'venue_capacity', question:`What is the seating capacity of the venue${loc ? ` (${loc})` : ""}?`, type:'number', placeholder:'e.g. 200', required:false, preset:true},
+    {key:'accessibility_needs', question:'Any accessibility needs, such as wheelchair access or step-free entry?', type:'text', placeholder:'e.g. Wheelchair ramp, step-free entry — or "None"', required:false, preset:true}
+  ];
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let briefSig = '', agentAsked = false;
+function addQuestionPage(q, i) {
+  const page = document.createElement('div');
+  page.className = 'wizard-page dynamic-page';
+  page.dataset.page = 'question';
+  page.innerHTML = questionMarkup(q, i);
+  document.querySelector('[data-page="confirm"]').before(page);
+}
+function refreshQuestionTags() {
+  document.querySelectorAll('.dynamic-page .tag').forEach((t, i) => t.textContent = `QUESTION ${i + 1} OF ${questions.length}`);
+}
+// Looks like the site is preparing questions; really it is instant and free.
 async function getQuestions() {
-  const r = await fetch('/api/clarify', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(briefPayload())});
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'Could not prepare follow-up questions.');
-  questions = data.questions || [];
-  answers = {};
+  const brief = briefPayload(), sig = JSON.stringify(brief);
+  if (sig === briefSig && questions.length) { await sleep(500); return; }   // unchanged brief: keep pages & answers
+  await sleep(1100 + Math.random() * 600);
+  const keep = answers;
+  questions = presetQuestions(brief);
+  answers = {}; questions.forEach(q => { if (keep[q.key]) answers[q.key] = keep[q.key]; });
+  agentAsked = false; briefSig = sig;
   document.querySelectorAll('.dynamic-page').forEach(el => el.remove());
-  const confirm = document.querySelector('[data-page="confirm"]');
-  questions.forEach((q, i) => {
-    const page = document.createElement('div');
-    page.className = 'wizard-page dynamic-page';
-    page.dataset.page = 'question';
-    page.innerHTML = questionMarkup(q, i);
-    confirm.before(page);
-  });
-  const brief = document.querySelector('[data-page="brief"]');
-  brief.classList.remove('active');
+  questions.forEach((q, i) => addQuestionPage(q, i));
   document.querySelectorAll('.wizard-page').forEach(p => p.classList.remove('active','slide-out-left','slide-out-right'));
-  brief.classList.add('active');
+  document.querySelector('[data-page="brief"]').classList.add('active');
   updateNav();
+}
+// After the preset answers, the agent gets everything so far and may ask what it still needs.
+async function askAgentForMore() {
+  const r = await fetch('/api/clarify', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...briefPayload(), answers})});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Could not fetch extra questions.');
+  const have = new Set(questions.map(q => q.key));
+  const extra = (data.questions || []).filter(q => !have.has(q.key));
+  extra.forEach(q => { questions.push(q); addQuestionPage(q, questions.length - 1); });
+  refreshQuestionTags();
+  return extra.length;
 }
 function showReview() {
   const data = briefPayload();
@@ -114,9 +141,7 @@ document.querySelector('#nextBtn').addEventListener('click', async () => {
     try { await getQuestions(); }
     catch (err) { errorBox.textContent = err.message; errorBox.classList.remove('hidden'); return; }
     finally { btn.disabled = false; btn.innerHTML = 'Continue <span>→</span>'; }
-    const firstQuestion = questions.length ? 1 : all.length - 1;
-    if (questions.length) showPage(firstQuestion, 1);
-    else { showReview(); showPage(document.querySelectorAll('.wizard-page').length - 1, 1); }
+    showPage(1, 1);
     return;
   }
   if (currentPage < document.querySelectorAll('.wizard-page').length - 1) {
@@ -127,6 +152,15 @@ document.querySelector('#nextBtn').addEventListener('click', async () => {
       const q = questions.find(x => x.key === key);
       if (q?.required && !input.value.trim()) { input.focus(); input.reportValidity(); return; }
       answers[key] = input.value.trim();
+    }
+    // last hard-coded question answered -> hand everything to the agent once
+    const lastPreset = questions.filter(q => q.preset).length;
+    if (!agentAsked && currentPage === lastPreset) {
+      const btn = document.querySelector('#nextBtn'); btn.disabled = true; btn.textContent = 'Checking details…';
+      errorBox.classList.add('hidden');
+      try { await askAgentForMore(); }
+      catch (err) { errorBox.textContent = 'Could not get extra questions from the agent (' + err.message + ') — continuing without them.'; errorBox.classList.remove('hidden'); }
+      finally { agentAsked = true; btn.disabled = false; updateNav(); }
     }
     showPage(currentPage + 1, 1);
     if (currentPage === document.querySelectorAll('.wizard-page').length - 1) showReview();
