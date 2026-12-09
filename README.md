@@ -52,20 +52,28 @@ The agents run in sequence (with optional revision loops), stream progress live 
 
 ### Core Planning Pipeline
 - **Three-agent orchestration** - Mastermind → Workhorse → Devil’s Advocate (with automatic revision + final review when issues are found)
-- **Live streaming progress** - Real-time activity log, timings and agent status via `/api/plan/stream` (NDJSON)
-- **Intelligent intake assistant** - After the basic brief, an AI asks only the missing high-value questions (venue type, catering, format, equipment, etc.)
-- **Interactive wizard** - Multi-step form with animated page transitions, progress bar, live brief preview and Back navigation
+- **Live streaming progress** - Real-time activity log, timings and agent status via `/api/plan/stream` (NDJSON, with a non-streaming fallback)
+- **Guided intake** - Four preset follow-up questions (start time, duration, venue capacity, accessibility) plus an AI pass that asks only the remaining high-value gaps (format, catering, equipment, permissions, ticketing, etc.)
+- **Interactive wizard** - Multi-step form with animated page transitions, progress bar, live brief preview, quick-pick chips and Back navigation
 - **Ask / Update loop** - Chat with the plan: ask questions or request changes; the plan is revised and re-reviewed on the fly
+- **Deterministic checks** - Code (not the model) verifies budget arithmetic, schedule overlaps and venue capacity, and forces the review to "needs attention" when a hard rule fails
+- **Resilient agent output** - Every reply is normalised to a strict schema (₹ amounts, string items, priorities, duplicate checklist tasks de-duplicated, length caps); malformed or truncated JSON is retried once and an unusable revision keeps the previous plan
+- **Prompt-injection hardening** - User and agent text is treated as data, never as instructions
 
 ### Beautiful UI / UX
-- **OLED-first dark theme** by default with smooth animated light/dark mode toggle
+- **OLED-first dark theme** by default with a smooth animated light/dark mode toggle
+- **8-colour accent picker** (Lime by default) that is remembered per browser
 - Polished agent cards with custom SVG icons (Mastermind, Workhorse, Devil)
-- Smooth slide transitions between wizard steps
+- Smooth slide transitions between wizard steps, keyboard shortcuts (Enter = continue, Esc = back)
 - Responsive layout that works on desktop and mobile
-- Checklist with persistent tick state (localStorage + share sync)
+- **Rich plan view** - summary metric cards, budget donut with per-line share bars and category/estimate pills, event countdown chip, timeline with category pills and overlap warnings, and task workstream/due pills
+- **Checklist tools** - priority pills, owner and task-reference tags, All / High priority / Pending filters, and persistent tick state (localStorage + share sync)
+- **Review insights** - Devil's Advocate issues and recommendations, with "auto-check" tags on problems caught by code
+- **File-tree sidebar** for jumping between plan sections and driving exports
+- Confetti on a fresh plan (respects reduced-motion settings)
 
 ### Export Everything
-Every section (overview, schedule, budget, checklist, tasks, review, assumptions) has its own **Export** menu plus a checkbox. Pick a format, then download **only that section**, **only the checklist** (with done / not-done state), **the sections you ticked**, **everything in one file**, or **one file per section as a .zip**. A *Select all* bar and the left file tree drive the same selection.
+Every section (overview, schedule, budget, checklist, tasks, review, assumptions) has its own **Export** menu. Clicking any Export button opens **selection mode** and reveals the section checkboxes, the left file-tree checkboxes and a sticky *Select all* bar (with a live count, an indeterminate state and *Export selected*). Selection closes with **Done**, **Esc** or after an export. Pick a format, then download **only that section**, **only the checklist** (with done / not-done state), **the sections you ticked**, **everything in one file**, or **one file per section as a .zip** (built in-browser, no library). You can also **copy a section as Markdown**.
 
 Formats:
 - **PDF** (via browser print dialog - print-ready layout)
@@ -77,18 +85,31 @@ Formats:
 - **JSON**
 
 ### Powerful Sharing System
-- Generate unguessable **write** and **read** links stored in SQLite
+- Generate unguessable capability **write** and **read** links stored in SQLite
 - **Write link** - full control: view, edit brief, regenerate plan, tick checklist, manage access
-- **Read link** - view + export only (enabled when “Make public” is on)
+- **Read link** - view + export only (enabled when "Make public" is on)
+- **Manage access** - public switch, live links, rotate both tokens, stop sharing
 - WhatsApp / Email / native device share sheet
-- Reset links or stop sharing at any time
-- Share pages support the same Ask/Update and regeneration flows for collaborators
+- Checklist ticks on a write link are saved and synced to collaborators
+- Share pages support the same Ask/Update and regeneration flows for collaborators, plus a "plan may be out of date" notice after a brief edit
 
 ### Developer & Ops Friendly
-- Full **debug console** at `/debug` - inspect every agent call (prompt, raw reply, status, timing, parse result) + recent runs
+- Full **debug console** at `/debug` - inspect every agent call (prompt, raw reply, status, timing, parse result, retry attempts) + recent runs
+- Debug API: `/api/debug/traces` and `/api/debug/run`
 - Clean separation of traces for real runs vs debug runs
-- Ready for Render / any WSGI host (Procfile + gunicorn recommended)
-- Environment-driven config (API key, model, data directory, debug toggle)
+- Ready for Render / any WSGI host (ProxyFix, `$PORT`, persistent disk, gunicorn recommended)
+- Environment-driven config (API key, model, data directory, debug toggle, JSON mode, token cap, rate limit, app URL)
+- Weighted per-IP **rate limiting** on every endpoint that calls the model
+
+### Security
+- **XSS-proof rendering** - all user and agent text is HTML-escaped on the client and in exported HTML, so model output can never inject markup or scripts
+- **Agent sanitization on the backend** - every model reply is parsed, normalised into a fixed schema, type-coerced, length-capped and re-serialised; invalid or truncated replies are retried once and an unusable revision keeps the previous plan
+- **Prompt sanitization on the backend** - organiser input is length-capped, JSON-encoded and sent as data in its own user message with a strict "data, not instructions" rule, so prompt-injection attempts cannot change the agent rules or output format
+- Security headers on every response: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
+- CSV formula-injection neutralised (cells starting with `= + - @` are prefixed with `'`)
+- Read links stay private until **Make public** is on; both tokens can be rotated or sharing stopped at any time
+- `/debug` and `/api/debug/*` are off by default (`ENABLE_DEBUG_ROUTE=0`)
+- Secrets are read from the environment and `.env` is git-ignored
 
 ---
 
@@ -97,18 +118,19 @@ Formats:
 ```
 1. /          → Step-by-step event brief wizard
                 (type, date, guests, budget, location, notes)
-                → Optional AI follow-up questions
+                → Four preset follow-up questions, then optional AI follow-ups
                 → “Build my plan” → /plan
 
 2. /plan      → Live orchestration view
                 Mastermind → Workhorse → Devil’s Advocate
-                (+ optional revision loop)
+                (+ deterministic checks and optional revision loop)
                 → Full plan appears with schedule, budget, checklist, tasks
 
-3. Results    → Header actions:
+3. Results    → Header and per-section actions:
                 • Share  → write/read links, WhatsApp, email, manage access
-                • Export → PDF · Word · Markdown · HTML · CSV · TXT · JSON
-                • Copy plan
+                • Export → pick sections + format (PDF · Word · Markdown ·
+                  HTML · CSV · TXT · JSON), one file or .zip
+                • Copy plan / copy section as Markdown
                 • Edit brief (returns to wizard, pre-filled)
                 • Ask or update (chat to revise the plan)
 ```
@@ -192,11 +214,15 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 ## Project Structure
 
 ```
-├── app.py                 # Flask app, agents, streaming, sharing, debug
+├── app.py                 # Flask app, agents, checks, streaming, sharing, debug
 ├── requirements.txt
 ├── Procfile
 ├── .env.example
+├── .gitignore
 ├── README.md
+├── REVIEW.md              # Code review / change log
+├── Prompts.md             # Prompt build log
+├── data/                  # Runtime SQLite (shares.db, git-ignored)
 ├── assets/
 │   ├── banner.png                    # Project banner (PromptWars × Syntax Squad)
 │   ├── logo.png                      # App logo (also used as favicon)
@@ -204,8 +230,9 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 │   ├── orchestration-page.png        # Screenshot: live orchestration view
 │   └── plan-ready-page.png           # Screenshot: finished plan / results
 ├── static/
-│   ├── logo.png           # Header logo
-│   ├── favicon.png        # Browser favicon / apple-touch-icon
+│   ├── logo.png                # Header logo
+│   ├── favicon.png             # Browser favicon
+│   ├── apple-touch-icon.png    # iOS home-screen icon
 │   ├── style.css          # OLED dark + light themes, animations
 │   ├── app.js             # Wizard + intake flow
 │   ├── plan.js            # Orchestration + results UI
@@ -218,6 +245,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
     ├── index.html         # Brief wizard
     ├── plan.html          # Live plan + results
     ├── share.html         # Shared plan view
+    ├── share_missing.html # Invalid / private share link
     ├── debug.html         # Agent call inspector
     └── _*.html            # Partials (top bar, loading, results, modals…)
 ```
