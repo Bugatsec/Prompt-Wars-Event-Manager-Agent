@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="static/banner.png" alt="PromptWars × Syntax Squad — Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
+  <img src="assets/banner.png" alt="PromptWars × Syntax Squad — Google for Developers Build with AI" width="100%" style="border-radius: 12px; max-width: 960px;" />
 </p>
 
 ---
@@ -109,6 +109,28 @@ One-click export of the full plan in multiple formats:
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="assets/event-details-page.png" alt="Event details wizard" width="100%" style="border-radius: 12px; max-width: 960px;" />
+  <br>
+  <em>Step-by-step event brief wizard</em>
+</p>
+
+<p align="center">
+  <img src="assets/orchestration-page.png" alt="Live agent orchestration" width="100%" style="border-radius: 12px; max-width: 960px;" />
+  <br>
+  <em>Live orchestration — Mastermind, Workhorse &amp; Devil’s Advocate</em>
+</p>
+
+<p align="center">
+  <img src="assets/plan-ready-page.png" alt="Plan ready with exports and sharing" width="100%" style="border-radius: 12px; max-width: 960px;" />
+  <br>
+  <em>The finished, exportable and shareable plan</em>
+</p>
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -169,8 +191,12 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 ├── Procfile
 ├── .env.example
 ├── README.md
+├── assets/
+│   ├── banner.png                    # Project banner (PromptWars × Syntax Squad)
+│   ├── event-details-page.png        # Screenshot: event brief wizard
+│   ├── orchestration-page.png        # Screenshot: live orchestration view
+│   └── plan-ready-page.png           # Screenshot: finished plan / results
 ├── static/
-│   ├── banner.png         # Project banner (PromptWars × Syntax Squad)
 │   ├── style.css          # OLED dark + light themes, animations
 │   ├── app.js             # Wizard + intake flow
 │   ├── plan.js            # Orchestration + results UI
