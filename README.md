@@ -19,4 +19,7 @@ A Flask event-planning app where three agents collaborate:
 5. Run: `python app.py`
 6. Open `http://127.0.0.1:5000`.
 
+## Debugging
+Open `http://127.0.0.1:5000/debug` to submit test data and see every agent call (request, raw model reply, HTTP status, timing, parse result) plus any errors/tracebacks. Real runs from the main app also show up under *Recent runs*. Set `ENABLE_DEBUG_ROUTE=0` to disable.
+
 Generated budgets and supplier details are estimates and are not independently verified. PDF export opens a print-ready page; choose **Save as PDF** in the browser print dialog.

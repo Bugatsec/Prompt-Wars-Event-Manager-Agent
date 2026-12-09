@@ -1,4 +1,7 @@
-import os, json
+import os, json, time, uuid, traceback
+from collections import deque
+from contextvars import ContextVar
+from datetime import datetime, timezone
 from flask import Flask, render_template, request, jsonify
 from dotenv import load_dotenv
 import requests
@@ -8,34 +11,126 @@ app = Flask(__name__)
 API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip()
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEBUG_ROUTE = os.getenv("ENABLE_DEBUG_ROUTE", "1") != "0"
+
+# ---------------------------------------------------------------- tracing
+TRACES = deque(maxlen=30)            # most recent runs (real usage + /debug runs)
+_current_trace = ContextVar("trace", default=None)
+
+
+class Trace:
+    """Records every agent call, timing, raw response and error of one request."""
+    def __init__(self, kind, input_data):
+        self.id = uuid.uuid4().hex[:8]
+        self.kind = kind
+        self.started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self._t0 = time.perf_counter()
+        self.input = input_data
+        self.steps = []
+        self.status = "running"
+        self.error = None
+        self.traceback = None
+        self.result = None
+        self.elapsed_ms = None
+        TRACES.appendleft(self)
+
+    def step(self, **kw):
+        kw["at_ms"] = int((time.perf_counter() - self._t0) * 1000)
+        self.steps.append(kw)
+        return kw
+
+    def note(self, label, **kw):
+        self.step(type="note", label=label, **kw)
+
+    def fail(self, exc):
+        self.status = "error"
+        self.error = f"{type(exc).__name__}: {exc}"
+        self.traceback = traceback.format_exc()
+
+    def finish(self):
+        self.elapsed_ms = int((time.perf_counter() - self._t0) * 1000)
+        if self.status == "running":
+            self.status = "ok"
+
+    def to_dict(self, full=True):
+        d = {"id": self.id, "kind": self.kind, "started": self.started, "status": self.status,
+             "error": self.error, "elapsed_ms": self.elapsed_ms, "step_count": len(self.steps),
+             "model": MODEL, "api_key_set": bool(API_KEY)}
+        if full:
+            d.update(input=self.input, steps=self.steps, traceback=self.traceback, result=self.result)
+        return d
+
+
+def _trunc(s, n=8000):
+    s = s if isinstance(s, str) else json.dumps(s, ensure_ascii=False, default=str)
+    return s if len(s) <= n else s[:n] + f"\n... [truncated {len(s) - n} chars]"
+
+
+def extract_json(content):
+    """Parse model output as JSON, tolerating code fences / prose around the object."""
+    content = content.strip()
+    if content.startswith("```"):
+        content = content.split("\n", 1)[-1]
+        if content.rstrip().endswith("```"):
+            content = content.rstrip()[:-3]
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        a, b = content.find("{"), content.rfind("}")
+        if a != -1 and b > a:
+            return json.loads(content[a:b + 1])
+        raise
 
 
 def ask_agent(role, instruction, payload, temperature=0.4):
-    if not API_KEY:
-        raise RuntimeError("Missing OPENROUTER_API_KEY. Add your key to the .env file.")
-    headers = {
-        "Authorization": f"Bearer {API_KEY}",
-        "Content-Type": "application/json",
-        "HTTP-Referer": "http://localhost:5000",
-        "X-Title": "Agent Trio Event Planner"
-    }
-    body = {
-        "model": MODEL,
-        "temperature": temperature,
-        "messages": [
-            {"role": "system", "content": instruction + "\nReturn valid JSON only. Do not wrap it in markdown fences."},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
-        ]
-    }
-    r = requests.post(API_URL, headers=headers, json=body, timeout=120)
-    if not r.ok:
-        raise RuntimeError(f"OpenRouter returned HTTP {r.status_code}: {r.text[:700]}")
-    content = r.json()["choices"][0]["message"]["content"].strip()
-    if content.startswith("```"):
-        content = content.split("\n", 1)[-1]
-        if content.endswith("```"):
-            content = content[:-3]
-    return json.loads(content)
+    tr = _current_trace.get()
+    step = tr.step(type="agent_call", agent=role, model=MODEL, temperature=temperature,
+                   request=_trunc(payload)) if tr else {}
+    t0 = time.perf_counter()
+    try:
+        if not API_KEY:
+            raise RuntimeError("Missing OPENROUTER_API_KEY. Add your key to the .env file.")
+        headers = {
+            "Authorization": f"Bearer {API_KEY}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "http://localhost:5000",
+            "X-Title": "Agent Trio Event Planner"
+        }
+        body = {
+            "model": MODEL,
+            "temperature": temperature,
+            "messages": [
+                {"role": "system", "content": instruction + "\nReturn valid JSON only. Do not wrap it in markdown fences."},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}
+            ]
+        }
+        r = requests.post(API_URL, headers=headers, json=body, timeout=120)
+        step["http_status"] = r.status_code
+        if not r.ok:
+            step["raw_response"] = _trunc(r.text, 2000)
+            raise RuntimeError(f"OpenRouter returned HTTP {r.status_code}: {r.text[:700]}")
+        try:
+            content = r.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            step["raw_response"] = _trunc(r.text, 4000)
+            raise RuntimeError(f"Unexpected OpenRouter response shape ({type(e).__name__}): {r.text[:500]}")
+        if not content or not str(content).strip():
+            step["raw_response"] = _trunc(r.text, 4000)
+            raise RuntimeError("The model returned an empty reply. Try again or switch OPENROUTER_MODEL.")
+        step["raw_response"] = _trunc(content)
+        try:
+            parsed = extract_json(str(content))
+        except json.JSONDecodeError as e:
+            raise RuntimeError(f"{role}: model did not return valid JSON ({e}). Raw start: {str(content)[:300]!r}")
+        if not isinstance(parsed, dict):
+            raise RuntimeError(f"{role}: expected a JSON object but got {type(parsed).__name__}.")
+        step["parsed"] = "ok"
+        return parsed
+    except Exception as e:
+        step["error"] = f"{type(e).__name__}: {e}"
+        raise
+    finally:
+        step["elapsed_ms"] = int((time.perf_counter() - t0) * 1000)
 
 
 @app.get("/")
@@ -43,12 +138,12 @@ def home():
     return render_template("index.html", model=MODEL)
 
 
-@app.post("/api/clarify")
-def clarify_event():
-    data = request.get_json(force=True)
+def do_clarify(data):
+    if not isinstance(data, dict):
+        return {"error": "Body must be a JSON object."}, 400
     required = ["event_type", "event_date", "budget", "guests"]
     if any(not data.get(k) for k in required):
-        return jsonify(error="Please provide event type, date, budget and guest count."), 400
+        return {"error": "Please provide event type, date, budget and guest count."}, 400
     try:
         brief = {
             "event_type": str(data["event_type"])[:120],
@@ -76,27 +171,28 @@ def clarify_event():
         for i, q in enumerate(questions):
             if not isinstance(q, dict) or not q.get("question"):
                 continue
+            key = str(q.get("key") or f"detail_{i+1}")[:50]
+            if any(c["key"] == key for c in clean):
+                key = f"{key[:44]}_{i+1}"   # keys must be unique: the UI maps answers by key
             clean.append({
-                "key": str(q.get("key") or f"detail_{i+1}")[:50],
+                "key": key,
                 "question": str(q["question"])[:240],
                 "type": q.get("type") if q.get("type") in allowed else "text",
                 "options": [str(x)[:100] for x in q.get("options", [])[:10]],
                 "placeholder": str(q.get("placeholder") or "Your answer")[:120],
                 "required": bool(q.get("required", False))
             })
-        return jsonify(questions=clean)
+        return {"questions": clean}, 200
     except requests.Timeout:
-        return jsonify(error="The question-generation request timed out. Try again."), 504
-    except Exception as e:
-        return jsonify(error=str(e)), 500
+        raise TimeoutError("The question-generation request timed out. Try again.")
 
 
-@app.post("/api/plan")
-def create_plan():
-    data = request.get_json(force=True)
+def do_plan(data):
+    if not isinstance(data, dict):
+        return {"error": "Body must be a JSON object."}, 400
     required = ["event_type", "event_date", "budget", "guests"]
     if any(not data.get(k) for k in required):
-        return jsonify(error="Please provide event type, date, budget and guest count."), 400
+        return {"error": "Please provide event type, date, budget and guest count."}, 400
     try:
         event = {
             "event_type": str(data["event_type"])[:120],
@@ -109,7 +205,7 @@ def create_plan():
             "currency": "INR"
         }
         if event["budget"] <= 0 or event["guests"] <= 0:
-            return jsonify(error="Budget and guest count must be greater than zero."), 400
+            return {"error": "Budget and guest count must be greater than zero."}, 400
 
         mastermind = ask_agent(
             "Mastermind",
@@ -163,15 +259,95 @@ def create_plan():
             local_checks.append(f"Budget allocation exceeds the limit by ₹{budget_total-event['budget']:.2f}.")
         if budget_total is not None and budget_total < event["budget"]:
             local_checks.append(f"₹{event['budget']-budget_total:.2f} remains unallocated.")
-        return jsonify({
+        return {
             "event": event, "mastermind": mastermind, "plan": workhorse, "review": review,
             "revised": revised, "budget_total": budget_total, "local_checks": local_checks,
             "model": MODEL
-        })
+        }, 200
     except requests.Timeout:
-        return jsonify(error="The model request timed out. Try again."), 504
+        raise TimeoutError("The model request timed out. Try again.")
+
+
+def run_traced(kind, fn, data, trace=None):
+    """Run fn(data) -> (body, status) with tracing. Returns (body, status, trace)."""
+    tr = trace or Trace(kind, data)
+    token = _current_trace.set(tr)
+    try:
+        body, code = fn(data)
+        if code >= 400:
+            tr.status, tr.error = "error", body.get("error")
+        tr.result = body
+        return body, code, tr
+    except TimeoutError as e:
+        tr.fail(e)
+        return {"error": str(e)}, 504, tr
     except Exception as e:
-        return jsonify(error=str(e)), 500
+        tr.fail(e)
+        return {"error": str(e)}, 500, tr
+    finally:
+        _current_trace.reset(token)
+        if trace is None:
+            tr.finish()
+
+
+@app.post("/api/clarify")
+def clarify_event():
+    body, code, _ = run_traced("clarify", do_clarify, request.get_json(force=True, silent=True))
+    return jsonify(body), code
+
+
+@app.post("/api/plan")
+def create_plan():
+    body, code, _ = run_traced("plan", do_plan, request.get_json(force=True, silent=True))
+    return jsonify(body), code
+
+
+# ---------------------------------------------------------------- /debug
+@app.get("/debug")
+def debug_page():
+    if not DEBUG_ROUTE:
+        return "Debug route disabled (ENABLE_DEBUG_ROUTE=0).", 404
+    return render_template("debug.html", model=MODEL, api_key_set=bool(API_KEY))
+
+
+@app.get("/api/debug/traces")
+def debug_traces():
+    if not DEBUG_ROUTE:
+        return jsonify(error="disabled"), 404
+    tid = request.args.get("id")
+    if tid:
+        t = next((t for t in TRACES if t.id == tid), None)
+        return (jsonify(t.to_dict()), 200) if t else (jsonify(error="not found"), 404)
+    return jsonify([t.to_dict(full=False) for t in TRACES])
+
+
+@app.post("/api/debug/run")
+def debug_run():
+    """Submit test data. mode: clarify | plan | full (clarify then plan, same trace)."""
+    if not DEBUG_ROUTE:
+        return jsonify(error="disabled"), 404
+    req = request.get_json(force=True, silent=True) or {}
+    mode = req.get("mode", "full")
+    brief = req.get("brief") or {}
+    answers = req.get("answers") or {}
+    tr = Trace(f"debug:{mode}", req)
+    try:
+        if mode in ("clarify", "full"):
+            tr.note("POST /api/clarify (internal)", payload=brief)
+            body, code, _ = run_traced("clarify", do_clarify, brief, trace=tr)
+            tr.note(f"clarify finished with HTTP {code}", questions=len(body.get("questions", [])) if code == 200 else None)
+            if code != 200 and tr.status != "error":
+                tr.status, tr.error = "error", body.get("error")
+            if mode == "full" and code == 200 and not answers:
+                tr.note("No answers supplied; planning with answers={}", questions=body.get("questions"))
+        if mode in ("plan", "full") and tr.status != "error":
+            payload = {**brief, "answers": answers}
+            tr.note("POST /api/plan (internal)", payload=payload)
+            run_traced("plan", do_plan, payload, trace=tr)
+    except Exception as e:
+        tr.fail(e)
+    tr.finish()
+    return jsonify(tr.to_dict())
 
 
 if __name__ == "__main__":

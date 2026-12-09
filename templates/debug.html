@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debug — Agent Trio</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+ main.dbg{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+ .dbg h1{font-size:28px;letter-spacing:-1px;margin:0 0 6px}
+ .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+ .row label{margin:0;flex:1;min-width:160px}
+ .pill{font:11px 'DM Mono',monospace;padding:3px 9px;border:1px solid var(--line);border-radius:99px;color:var(--muted)}
+ .pill.ok{color:var(--accent);border-color:var(--accent)} .pill.error{color:#ffb4a5;border-color:#9b4b3b} .pill.running{color:#e8c86b}
+ pre{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:340px;font:12px/1.5 'DM Mono',monospace;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+ details.step{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:var(--panel)}
+ details.step>summary{cursor:pointer;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+ details.step.err{border-color:#9b4b3b} details.step .body{padding:0 14px 12px}
+ .k{font:10px 'DM Mono',monospace;color:var(--muted);text-transform:uppercase;margin-top:10px}
+ .errbox{border:1px solid #9b4b3b;background:#26110d;color:#ffb4a5;border-radius:10px;padding:14px;margin:14px 0;font-size:13px}
+ .hist button{width:auto;margin:0 6px 6px 0;padding:6px 10px;font-size:12px}
+ textarea.json{font:12px 'DM Mono',monospace;min-height:120px}
+</style>
+</head>
+<body>
+<main class="dbg">
+  <p><a href="/" style="color:var(--muted)">← back to app</a></p>
+  <h1>Debug console</h1>
+  <p class="sub">Model <b>{{ model }}</b> · API key
+    <span class="pill {{ 'ok' if api_key_set else 'error' }}">{{ 'set' if api_key_set else 'MISSING — add OPENROUTER_API_KEY to .env' }}</span></p>
+
+  <div class="panel" style="padding:22px">
+    <span class="step">SUBMIT TEST DATA</span>
+    <div class="row">
+      <label>Event type<input id="f_event_type" value="College fest"></label>
+      <label>Date<input id="f_event_date" type="date" value="2027-02-14"></label>
+      <label>Guests<input id="f_guests" type="number" value="150"></label>
+      <label>Budget (₹)<input id="f_budget" type="number" value="50000"></label>
+    </div>
+    <div class="row">
+      <label>Location<input id="f_location" value="College auditorium, Delhi"></label>
+      <label>Notes<input id="f_notes" value="Evening event, vegetarian food"></label>
+    </div>
+    <label>Answers to follow-up questions (JSON, optional)
+      <textarea class="json" id="f_answers" placeholder='{"start_time":"18:00","venue_capacity":"200"}'></textarea></label>
+    <div class="row">
+      <select id="f_mode" style="max-width:340px">
+        <option value="full">Full flow: clarify → plan</option>
+        <option value="clarify">Clarify only (follow-up questions)</option>
+        <option value="plan">Plan only (skip clarify)</option>
+      </select>
+      <button id="run" class="primary nav-btn" type="button">Run ↗</button>
+      <span id="runstate" class="pill" style="display:none"></span>
+    </div>
+  </div>
+
+  <div id="out"></div>
+
+  <div class="panel hist" style="padding:22px;margin-top:24px">
+    <span class="step">RECENT RUNS (including real usage of the main app)</span>
+    <div style="margin-top:12px" id="hist">Loading…</div>
+    <button id="refresh" class="secondary nav-btn" type="button" style="margin-top:8px">Refresh</button>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pretty = v => { if (typeof v === 'string') { try { return JSON.stringify(JSON.parse(v), null, 2); } catch { return v; } } return JSON.stringify(v, null, 2); };
+
+function stepHtml(s, i) {
+  if (s.type === 'note') {
+    const extra = Object.fromEntries(Object.entries(s).filter(([k]) => !['type','label','at_ms'].includes(k)));
+    return `<details class="step"><summary><span class="pill">#${i+1}</span><b>${esc(s.label)}</b><span class="pill">+${s.at_ms}ms</span></summary>
+      <div class="body">${Object.keys(extra).length ? `<pre>${esc(pretty(extra))}</pre>` : ''}</div></details>`;
+  }
+  const bad = !!s.error;
+  return `<details class="step ${bad ? 'err' : ''}" ${bad ? 'open' : ''}>
+    <summary><span class="pill">#${i+1}</span><b>${esc(s.agent)}</b>
+      <span class="pill ${bad ? 'error' : 'ok'}">${bad ? 'FAILED' : 'ok'}</span>
+      <span class="pill">HTTP ${s.http_status ?? '—'}</span><span class="pill">${s.elapsed_ms ?? '?'}ms</span>
+      <span class="pill">${esc(s.model)} · t=${s.temperature}</span></summary>
+    <div class="body">
+      ${bad ? `<div class="errbox">${esc(s.error)}</div>` : ''}
+      <div class="k">Request payload sent to the model</div><pre>${esc(pretty(s.request))}</pre>
+      <div class="k">Raw model response</div><pre>${esc(s.raw_response ? pretty(s.raw_response) : '(none)')}</pre>
+      <div class="k">JSON parsed</div><pre>${esc(s.parsed || 'no')}</pre>
+    </div></details>`;
+}
+
+function renderTrace(t) {
+  let h = `<div class="row"><span class="pill ${t.status}">${t.status.toUpperCase()}</span>
+    <span class="pill">${esc(t.kind)}</span><span class="pill">${t.elapsed_ms ?? '?'}ms total</span>
+    <span class="pill">${(t.steps||[]).length} steps</span><span class="pill">id ${t.id}</span><span class="pill">${esc(t.started)}</span></div>`;
+  if (t.error) h += `<div class="errbox"><b>Error:</b> ${esc(t.error)}</div>`;
+  if (t.traceback) h += `<details class="step err"><summary>Python traceback</summary><div class="body"><pre>${esc(t.traceback)}</pre></div></details>`;
+  h += `<div class="k">Timeline — every command that ran</div>` + (t.steps||[]).map(stepHtml).join('');
+  h += `<details class="step"><summary><b>Input</b></summary><div class="body"><pre>${esc(pretty(t.input))}</pre></div></details>`;
+  h += `<details class="step"><summary><b>Final result</b></summary><div class="body"><pre>${esc(pretty(t.result))}</pre></div></details>`;
+  $('#out').innerHTML = `<div class="panel" style="padding:22px;margin-top:24px"><span class="step">TRACE</span>${h}</div>`;
+  $('#out').scrollIntoView({behavior:'smooth'});
+}
+
+async function loadHist() {
+  const r = await fetch('/api/debug/traces'); const list = await r.json();
+  $('#hist').innerHTML = list.length ? list.map(t =>
+    `<button class="secondary" data-id="${t.id}"><span class="pill ${t.status}">${t.status}</span> ${esc(t.kind)} · ${t.started.slice(11)} · ${t.elapsed_ms ?? '?'}ms</button>`).join('')
+    : '<span class="pill">No runs yet</span>';
+  document.querySelectorAll('#hist button').forEach(b => b.onclick = async () => {
+    renderTrace(await (await fetch('/api/debug/traces?id=' + b.dataset.id)).json());
+  });
+}
+
+$('#run').onclick = async () => {
+  let answers = {};
+  const raw = $('#f_answers').value.trim();
+  if (raw) { try { answers = JSON.parse(raw); } catch (e) { alert('Answers is not valid JSON: ' + e.message); return; } }
+  const brief = {event_type:$('#f_event_type').value, event_date:$('#f_event_date').value, guests:$('#f_guests').value,
+                 budget:$('#f_budget').value, location:$('#f_location').value, notes:$('#f_notes').value};
+  const st = $('#runstate'); st.style.display = ''; st.className = 'pill running'; st.textContent = 'running… (can take 30-90s)';
+  $('#run').disabled = true;
+  try {
+    const r = await fetch('/api/debug/run', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({mode: $('#f_mode').value, brief, answers})});
+    const t = await r.json(); renderTrace(t);
+    st.className = 'pill ' + t.status; st.textContent = t.status;
+  } catch (e) { st.className = 'pill error'; st.textContent = 'request failed: ' + e.message; }
+  finally { $('#run').disabled = false; loadHist(); }
+};
+$('#refresh').onclick = loadHist;
+loadHist();
+</script>
+</body></html>

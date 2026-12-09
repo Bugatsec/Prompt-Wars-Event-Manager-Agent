@@ -55,43 +55,6 @@ function validateBrief() {
   }
   return true;
 }
-function renderQuestion(q, index) {
-  const host = document.querySelector('#questionHost');
-  const type = q.type || 'text';
-  const saved = answers[q.key] || '';
-  let control = '';
-  if (type === 'select') {
-    control = `<select id="dynamicAnswer" ${q.required ? 'required' : ''}><option value="">Choose an answer</option>${(q.options || []).map(o => `<option ${saved === o ? 'selected' : ''} value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`;
-  } else if (type === 'textarea') {
-    control = `<textarea id="dynamicAnswer" rows="4" placeholder="${esc(q.placeholder)}">${esc(saved)}</textarea>`;
-  } else {
-    const inputType = ['number','time'].includes(type) ? type : 'text';
-    control = `<input id="dynamicAnswer" type="${inputType}" ${q.required ? 'required' : ''} placeholder="${esc(q.placeholder)}" value="${esc(saved)}">`;
-  }
-  host.innerHTML = `<span class="tag">QUESTION ${index + 1} OF ${questions.length}</span><h3 class="question-title">${esc(q.question)}</h3><div class="question-control">${control}</div>`;
-}
-function saveCurrentAnswer() {
-  const q = questions[currentPage - 1];
-  const input = document.querySelector('#dynamicAnswer');
-  if (!q || !input) return true;
-  if (q.required && !input.value.trim()) { input.focus(); input.reportValidity(); return false; }
-  answers[q.key] = input.value.trim();
-  return true;
-}
-function addQuestionPages() {
-  document.querySelectorAll('.dynamic-page').forEach(el => el.remove());
-  const confirm = document.querySelector('[data-page="confirm"]');
-  questions.forEach((q, i) => {
-    const page = document.createElement('div');
-    page.className = 'wizard-page dynamic-page';
-    page.dataset.page = 'question';
-    page.innerHTML = '<div id="questionHost"></div>';
-    page.querySelector('#questionHost').id = `questionHost-${i}`;
-    page.querySelector(`#questionHost-${i}`).innerHTML = questionMarkup(q, i);
-    confirm.before(page);
-  });
-  updateNav();
-}
 function questionMarkup(q, index) {
   const type = q.type || 'text', saved = answers[q.key] || '';
   let control;
@@ -159,9 +122,10 @@ document.querySelector('#nextBtn').addEventListener('click', async () => {
     const active = document.querySelector('.wizard-page.active');
     const input = active?.querySelector('[data-answer-key]');
     if (input) {
-      const q = questions[currentPage - 1];
+      const key = input.dataset.answerKey;
+      const q = questions.find(x => x.key === key);
       if (q?.required && !input.value.trim()) { input.focus(); input.reportValidity(); return; }
-      answers[q.key] = input.value.trim();
+      answers[key] = input.value.trim();
     }
     showPage(currentPage + 1, 1);
     if (currentPage === document.querySelectorAll('.wizard-page').length - 1) showReview();
