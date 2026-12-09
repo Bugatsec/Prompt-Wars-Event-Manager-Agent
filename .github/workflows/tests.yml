@@ -15,6 +15,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Run tests
-        run: pytest --cov=. --cov-report=term-missing
+        run: python -m pytest --cov=. --cov-report=term-missing
       - name: Lint
         run: ruff check app.py tests
