@@ -191,7 +191,7 @@ def ask_agent(role, instruction, payload, temperature=0.4):
                 content = choice["message"]["content"]
             except (KeyError, IndexError, TypeError, ValueError) as e:
                 step["raw_response"] = _trunc(r.text, 4000)
-                raise RuntimeError(f"Unexpected OpenRouter response shape ({type(e).__name__}): {r.text[:500]}")
+                raise RuntimeError(f"Unexpected OpenRouter response shape ({type(e).__name__}): {r.text[:500]}") from e
             if not content or not str(content).strip():
                 step["raw_response"] = _trunc(r.text, 4000)
                 raise RuntimeError("The model returned an empty reply. Try again or switch OPENROUTER_MODEL.")
@@ -209,7 +209,7 @@ def ask_agent(role, instruction, payload, temperature=0.4):
                 if attempt == 2:
                     raise RuntimeError(
                         f"{role}: model did not return valid JSON after a retry ({e}). Raw start: {str(content)[:300]!r}"
-                    )
+                    ) from e
                 if finish == "length":
                     messages = base + [
                         {
@@ -313,8 +313,8 @@ def do_clarify(data):
                 }
             )
         return {"questions": clean}, 200
-    except requests.Timeout:
-        raise TimeoutError("The question-generation request timed out. Try again.")
+    except requests.Timeout as e:
+        raise TimeoutError("The question-generation request timed out. Try again.") from e
 
 
 def _event_from_plan_request(data):
@@ -963,8 +963,8 @@ def do_ask(data):
             review = cur.get("review") or {}
         result = _finish_plan(ev, cur.get("mastermind") or {}, merged, review, True)
         return {"reply": reply, "changed": True, "result": result}, 200
-    except requests.Timeout:
-        raise TimeoutError("The model request timed out. Try again.")
+    except requests.Timeout as e:
+        raise TimeoutError("The model request timed out. Try again.") from e
 
 
 @app.post("/api/plan/ask")
@@ -1079,8 +1079,8 @@ def event_from_brief(b):
             "location": clean_text(b.get("location") or "", 160) or "Not specified",
             "notes": clean_text(b.get("notes") or "", 1200),
         }
-    except (TypeError, ValueError):
-        raise ValueError("Budget and guest count must be numbers.")
+    except (TypeError, ValueError) as e:
+        raise ValueError("Budget and guest count must be numbers.") from e
     if ev["budget"] <= 0 or ev["guests"] <= 0:
         raise ValueError("Budget and guest count must be greater than zero.")
     ans = b.get("answers") if isinstance(b.get("answers"), dict) else {}
