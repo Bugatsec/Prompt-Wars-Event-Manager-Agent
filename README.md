@@ -72,6 +72,15 @@ The agents run in sequence (with optional revision loops), stream progress live 
 - **File-tree sidebar** for jumping between plan sections and driving exports
 - Confetti on a fresh plan (respects reduced-motion settings)
 
+### Accessibility
+Anyone can use Agent Trio:
+- **Keyboard operable** - Tab through controls, Enter continues the wizard, Esc goes back, and custom checkboxes have a visible focus ring
+- **Screen-reader friendly** - real form labels, semantic `header` / `nav` / `main` / `footer` landmarks, `aria-live` status and counts, and `aria-label` on icon-only buttons and menus
+- **Responsive and touch friendly** - usable from small phones to desktop, with no hover-only actions
+- **Reduced motion respected** - celebration confetti is skipped when the OS asks for reduced motion
+- **Readable themes** - OLED dark and light modes plus an accent picker for personal contrast
+- **Accessible exports** - Markdown, HTML, DOC and CSV use real headings and table headers
+
 ### Export Everything
 Every section (overview, schedule, budget, checklist, tasks, review, assumptions) has its own **Export** menu. Clicking any Export button opens **selection mode** and reveals the section checkboxes, the left file-tree checkboxes and a sticky *Select all* bar (with a live count, an indeterminate state and *Export selected*). Selection closes with **Done**, **Esc** or after an export. Pick a format, then download **only that section**, **only the checklist** (with done / not-done state), **the sections you ticked**, **everything in one file**, or **one file per section as a .zip** (built in-browser, no library). You can also **copy a section as Markdown**.
 
@@ -169,6 +178,7 @@ Formats:
 | Storage | SQLite (shares + checklist state) |
 | Streaming | Server-Sent style NDJSON over fetch |
 | Deploy | Render-ready (ProxyFix, $PORT, persistent disk support) |
+| Tests | Python `unittest` (offline, fast) |
 
 ---
 
@@ -223,6 +233,8 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
 ├── REVIEW.md              # Code review / change log
 ├── Prompts.md             # Prompt build log
 ├── data/                  # Runtime SQLite (shares.db, git-ignored)
+├── tests/
+│   └── test_app.py        # Basic, fast, offline tests (no model calls)
 ├── assets/
 │   ├── banner.png                    # Project banner (PromptWars × Syntax Squad)
 │   ├── logo.png                      # App logo (also used as favicon)
@@ -249,6 +261,18 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 300
     ├── debug.html         # Agent call inspector
     └── _*.html            # Partials (top bar, loading, results, modals…)
 ```
+
+---
+
+## Tests
+
+Basic, fast and offline - no model calls and no network:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The suite covers rupee amount parsing, JSON extraction, plan normalisation and de-duplication, deterministic budget / overlap / capacity checks, brief validation, page rendering, invalid share links, the debug-off default and security headers. Tests write to a temporary `DATA_DIR`.
 
 ---
 
